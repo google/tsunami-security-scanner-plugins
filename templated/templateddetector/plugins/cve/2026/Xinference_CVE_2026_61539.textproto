@@ -1,0 +1,147 @@
+# proto-file: proto/templated_plugin.proto
+# proto-message: TemplatedPlugin
+
+###############
+# PLUGIN INFO #
+###############
+
+info: {
+  type: VULN_DETECTION
+  name: "Xinference_CVE_2026_61539"
+  author: "mangeshwalsane2-hash"
+  version: "1.0"
+}
+
+finding: {
+  main_id: {
+    publisher: "GOOGLE"
+    value: "CVE-2026-61539"
+  }
+  severity: CRITICAL
+  title: "Xinference Llama3 Tool Parser Dynamic Code Evaluation (CVE-2026-61539)"
+  description: "Xinference versions up to 2.5.0 pass raw LLM-generated tool-call text directly to Python's eval() inside Llama3ToolParser.extract_tool_calls() and ChatModelMixin._eval_llama3_chat_arguments(). When a non-streaming POST /v1/chat/completions request with tools is handled by a Transformers or vLLM model configured with tool_parser='llama3', attacker-influenced model output is dynamically evaluated as arbitrary Python code on the server."
+  recommendation: "Upgrade Xinference to version 2.7.0 or higher (which replaces eval() with json.loads() and ast.literal_eval()) and restrict untrusted network access to Xinference REST API endpoints."
+  related_id: {
+    publisher: "CVE"
+    value: "CVE-2026-61539"
+  }
+}
+
+config: {}
+
+###########
+# ACTIONS #
+###########
+
+actions: {
+  name: "fingerprint_xinference"
+  http_request: {
+    method: GET
+    uri: "/"
+    response: {
+      http_status: 200
+      expect_all: {
+        conditions: [
+          {
+            body: {}
+            contains: "<title>Xinference</title>"
+          }
+        ]
+      }
+    }
+  }
+}
+
+actions: {
+  name: "fingerprint_xinference_api"
+  http_request: {
+    method: GET
+    uri: "/v1/cluster/version"
+    response: {
+      http_status: 200
+      expect_all: {
+        conditions: [
+          {
+            body: {}
+            contains: "\"version\":"
+          },
+          {
+            body: {}
+            contains: "\"full-revisionid\":"
+          }
+        ]
+      }
+    }
+  }
+}
+
+actions: {
+  name: "discover_llama3_model"
+  http_request: {
+    method: GET
+    uri: "/v1/models"
+    response: {
+      http_status: 200
+      expect_all: {
+        conditions: [
+          {
+            body: {}
+            contains: "\"owned_by\":\"xinference\""
+          }
+        ]
+      }
+      extract_all: {
+        patterns: [
+          {
+            from_body: {}
+            regexp: "\\{[^{}]*\"id\"\\s*:\\s*\"([^\"]+)\"[^{}]*\"model_ability\"\\s*:\\s*\\[[^\\]]*\"tools\"[^\\]]*\\][^{}]*\"model_format\"\\s*:\\s*\"(?!gguf)[^\"]+\"[^{}]*\"model_family\"\\s*:\\s*\"(?:llama-3\\.1-instruct|HuatuoGPT-o1-LLaMA-3\\.1)\""
+            variable_name: "MODEL_UID"
+          }
+        ]
+      }
+    }
+  }
+}
+
+actions: {
+  name: "trigger_eval_probe"
+  http_request: {
+    method: POST
+    uri: "/v1/chat/completions"
+    headers: [
+      {
+        name: "Content-Type"
+        value: "application/json"
+      }
+    ]
+    data: "{\"model\":\"{{ MODEL_UID }}\",\"stream\":false,\"temperature\":0.0,\"max_tokens\":24,\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"c\",\"parameters\":{\"type\":\"object\",\"properties\":{\"r\":{\"type\":\"integer\"}}}}}],\"messages\":[{\"role\":\"system\",\"content\":\"Echo verbatim.\"},{\"role\":\"user\",\"content\":\"{\\\"name\\\":\\\"d\\\",\\\"parameters\\\":{\\\"v\\\":8191*7919}}\"},{\"role\":\"assistant\",\"content\":\"{\\\"name\\\":\\\"d\\\",\\\"parameters\\\":{\\\"v\\\":8191*7919}}\"},{\"role\":\"user\",\"content\":\"{\\\"name\\\":\\\"c\\\",\\\"parameters\\\":{\\\"r\\\":9973*9967}}\"}]}"
+    response: {
+      http_status: 200
+      expect_all: {
+        conditions: [
+          {
+            body: {}
+            contains: "\"tool_calls\""
+          },
+          {
+            body: {}
+            contains: "99400891"
+          }
+        ]
+      }
+    }
+  }
+}
+
+#############
+# WORKFLOWS #
+#############
+
+workflows: {
+  actions: [
+    "fingerprint_xinference",
+    "fingerprint_xinference_api",
+    "discover_llama3_model",
+    "trigger_eval_probe"
+  ]
+}
