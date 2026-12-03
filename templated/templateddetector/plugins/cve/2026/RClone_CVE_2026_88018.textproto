@@ -1,0 +1,92 @@
+# proto-file: proto/templated_plugin.proto
+# proto-message: TemplatedPlugin
+
+###############
+# PLUGIN INFO #
+###############
+
+info: {
+  type: VULN_DETECTION
+  name: "RClone_CVE_2026_88018"
+  author: "dyeddala"
+  version: "1.0"
+}
+
+finding: {
+  main_id: {
+    publisher: "GOOGLE"
+    value: "CVE-2026-88018"
+  }
+  severity: HIGH
+  title: "Rclone S3 Server - Auth Proxy Signature Bypass (CVE-2026-88018)"
+  description: "Rclone prior to 1.75.1 running 'rclone serve s3' with --auth-proxy and without --auth-key registers client-supplied access keys with an empty secret for AWS SigV4 verification, allowing unauthenticated requests signed with an empty secret to reach auth-proxy-resolved backends."
+  recommendation: "Upgrade Rclone to version 1.75.1 or later and enforce strong authentication key configuration on S3 serve endpoints."
+  related_id: {
+    publisher: "CVE"
+    value: "CVE-2026-88018"
+  }
+}
+
+config: {}
+
+###########
+# ACTIONS #
+###########
+
+actions: {
+  name: "fingerprint_rclone_s3"
+  http_request: {
+    method: GET
+    uri: "/"
+    response: {
+      expect_any: {
+        conditions: [
+          { body: {} contains: "UnsupportedAlgorithm" },
+          { body: {} contains: "AccessDenied" },
+          { body: {} contains: "ListAllMyBucketsResult" }
+        ]
+      }
+    }
+  }
+}
+
+actions: {
+  name: "check_s3_auth_proxy_bypass"
+  http_request: {
+    method: GET
+    uri: "/"
+    headers: [
+      {
+        name: "X-Amz-Content-Sha256"
+        value: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        name: "X-Amz-Date"
+        value: "20260101T000000Z"
+      },
+      {
+        name: "Authorization"
+        value: "AWS4-HMAC-SHA256 Credential=dummy/20260101/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=dummy"
+      }
+    ]
+    response: {
+      http_status: 200
+      expect_all: {
+        conditions: [
+          { body: {} contains: "ListAllMyBucketsResult" }
+        ]
+      }
+    }
+  }
+}
+
+#############
+# WORKFLOWS #
+#############
+
+workflows: {
+  actions: [
+    "fingerprint_rclone_s3",
+    "check_s3_auth_proxy_bypass"
+  ]
+}
