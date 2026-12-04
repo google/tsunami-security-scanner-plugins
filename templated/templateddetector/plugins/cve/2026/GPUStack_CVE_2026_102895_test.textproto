@@ -1,0 +1,89 @@
+# proto-file: proto/templated_plugin_tests.proto
+# proto-message: TemplatedPluginTests
+
+config: {
+  tested_plugin: "GPUStack_CVE_2026_102895"
+}
+
+#########
+# TESTS #
+#########
+
+tests: {
+  name: "whenVulnerable_returnsTrue"
+  expect_vulnerability: true
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/v2/users"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+        body_content: "{\"items\":[{\"username\":\"admin\",\"is_admin\":true,\"is_active\":true,\"full_name\":\"Default System Admin\",\"id\":1}],\"pagination\":{\"page\":1,\"perPage\":100,\"total\":1,\"totalPage\":1}}"
+      },
+      {
+        uri: "/"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        headers: [
+          { name: "Server" value: "istio-envoy" }
+        ]
+        body_content: "<html><head><link rel=\"icon\" href=\"/favicon.ico\"></head><body><div id=\"root\"></div></body></html>"
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenNotVulnerable_returnsFalse"
+  expect_vulnerability: false
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/v2/users"
+        status: 401
+        condition: {
+          request_type: GET
+        }
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+        body_content: "{\"code\":401,\"reason\":\"Unauthorized\",\"message\":\"Invalid authentication credentials\"}"
+      },
+      {
+        uri: "/"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        headers: [
+          { name: "Server" value: "istio-envoy" }
+        ]
+        body_content: "<html><head><link rel=\"icon\" href=\"/favicon.ico\"></head><body><div id=\"root\"></div></body></html>"
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenNotGPUStack_returnsFalse"
+  expect_vulnerability: false
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "TSUNAMI_MAGIC_ANY_URI"
+        status: 404
+        body_content: "Not Found"
+      }
+    ]
+  }
+}
