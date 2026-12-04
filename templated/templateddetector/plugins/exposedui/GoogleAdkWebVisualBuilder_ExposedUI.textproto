@@ -1,0 +1,233 @@
+# proto-file: proto/templated_plugin.proto
+# proto-message: TemplatedPlugin
+
+###############
+# PLUGIN INFO #
+###############
+
+info: {
+  type: VULN_DETECTION
+  name: "GoogleAdkWebVisualBuilder_ExposedUI"
+  author: "Tsunami Team (tsunami-dev@google.com)"
+  version: "1.0"
+}
+
+finding: {
+  main_id: {
+    publisher: "GOOGLE"
+    value: "GOOGLE_ADK_WEB_VISUAL_BUILDER_EXPOSED_UI"
+  }
+  severity: CRITICAL
+  title: "Exposed Unauthenticated Google ADK Web Visual Builder Endpoint"
+  description:
+    "An unauthenticated Google Agent Development Kit (ADK) Web Visual Builder"
+    " save endpoint (/dev/apps/{app_name}/builder/save or /builder/save) is"
+    " exposed over the network. Remote unauthenticated callers can upload"
+    " or overwrite agent configurations under the server's agents directory,"
+    " allowing unauthorized agent takeover and remote code execution in"
+    " affected ADK releases."
+  recommendation:
+    "Upgrade google-adk to version 2.15.0 or later where the Visual Builder"
+    " endpoints are removed, serve production agents via headless"
+    " `adk api_server` behind authentication, bind `adk web` strictly to"
+    " loopback (`--host 127.0.0.1`), and do not set"
+    " `ADK_ALLOW_REMOTE_AGENT_BUILDER=1` on untrusted networks."
+}
+
+config: {}
+
+###########
+# ACTIONS #
+###########
+
+# Fingerprints Google ADK Web/API server by verifying `/list-apps` returns a top-level JSON array.
+actions: {
+  name: "prefilter_list_apps"
+  action_phase: ACTION_PHASE_FINGERPRINT
+  http_request: {
+    method: GET
+    uri: "/list-apps"
+    uri: "/list-apps?relative_path=./"
+    client_options: {
+      disable_follow_redirects: true
+    }
+    response: {
+      http_status: 200
+      expect_all: {
+        conditions: [
+          { header: { name: "Content-Type" } contains: "application/json" }
+        ]
+      }
+      extract_all: {
+        patterns: [
+          {
+            from_body: {}
+            regexp: "(?s)^\\s*(\\[.*\\])\\s*$"
+            variable_name: "list_apps_json"
+          }
+        ]
+      }
+    }
+  }
+}
+
+# Stages a benign YAML agent configuration with `?tmp=true`, required by ADK 1.7.0-1.26.x
+# before the non-tmp commit call and accepted identically by ADK 1.27.3-2.14.1.
+actions: {
+  name: "stage_builder_yaml_tmp"
+  action_phase: ACTION_PHASE_DETECTION
+  cleanup_actions: ["cleanup_builder_tmp"]
+  http_request: {
+    method: POST
+    uri: "/dev/apps/{{ agent_name }}/builder/save?tmp=true"
+    uri: "/builder/save?tmp=true"
+    headers: [
+      { name: "Content-Type" value: "multipart/form-data; boundary=------------------------8f3e40e3fbcac640" }
+    ]
+    client_options: {
+      disable_follow_redirects: true
+    }
+    data:
+      "--------------------------8f3e40e3fbcac640\r\n"
+      "Content-Disposition: form-data; name=\"files\"; filename=\"{{ agent_name }}/root_agent.yaml\"\r\n"
+      "Content-Type: application/x-yaml\r\n\r\n"
+      "name: {{ agent_name }}\n"
+      "model: gemini-2.5-flash\n"
+      "instruction: Security verification scan\n\r\n"
+      "--------------------------8f3e40e3fbcac640--\r\n"
+    response: {
+      http_status: 200
+      expect_all: {
+        conditions: [
+          { header: { name: "Content-Type" } contains: "application/json" }
+        ]
+      }
+      extract_all: {
+        patterns: [
+          {
+            from_body: {}
+            regexp: "^\\s*(true)\\s*$"
+            variable_name: "stage_ok"
+          }
+        ]
+      }
+    }
+  }
+}
+
+# Commits the staged YAML agent configuration on ADK 2.x (`/dev/apps/{app}/builder/save`)
+# or ADK 1.x (`/builder/save`), verifying an exact bare JSON `true` response body.
+actions: {
+  name: "commit_builder_yaml"
+  action_phase: ACTION_PHASE_DETECTION
+  http_request: {
+    method: POST
+    uri: "/dev/apps/{{ agent_name }}/builder/save"
+    uri: "/builder/save"
+    headers: [
+      { name: "Content-Type" value: "multipart/form-data; boundary=------------------------8f3e40e3fbcac640" }
+    ]
+    client_options: {
+      disable_follow_redirects: true
+    }
+    data:
+      "--------------------------8f3e40e3fbcac640\r\n"
+      "Content-Disposition: form-data; name=\"files\"; filename=\"{{ agent_name }}/root_agent.yaml\"\r\n"
+      "Content-Type: application/x-yaml\r\n\r\n"
+      "name: {{ agent_name }}\n"
+      "model: gemini-2.5-flash\n"
+      "instruction: Security verification scan\n\r\n"
+      "--------------------------8f3e40e3fbcac640--\r\n"
+    response: {
+      http_status: 200
+      expect_all: {
+        conditions: [
+          { header: { name: "Content-Type" } contains: "application/json" }
+        ]
+      }
+      extract_all: {
+        patterns: [
+          {
+            from_body: {}
+            regexp: "^\\s*(true)\\s*$"
+            variable_name: "save_ok"
+          }
+        ]
+      }
+    }
+  }
+}
+
+# Confirms stateful agent creation via builder readback first (ADK 2.x `/dev/apps/{app}/builder`
+# and ADK 1.x `/builder/app/{app}`), falling back to `/list-apps` for older 1.x releases.
+actions: {
+  name: "verify_agent_created"
+  action_phase: ACTION_PHASE_DETECTION
+  http_request: {
+    method: GET
+    uri: "/dev/apps/{{ agent_name }}/builder"
+    uri: "/builder/app/{{ agent_name }}"
+    uri: "/list-apps"
+    uri: "/list-apps?relative_path=./"
+    client_options: {
+      disable_follow_redirects: true
+    }
+    response: {
+      http_status: 200
+      extract_all: {
+        patterns: [
+          {
+            from_header: { name: "Content-Type" }
+            regexp: "(application/x-yaml|application/json)"
+            variable_name: "verify_content_type"
+          },
+          {
+            from_body: {}
+            regexp: "(?s)(^name:\\s*{{ agent_name }}\\b|^\\s*\\[.*\\]\\s*$)"
+            variable_name: "verify_response_format"
+          },
+          {
+            from_body: {}
+            regexp: "(^name:\\s*{{ agent_name }}\\b|\"{{ agent_name }}\")"
+            variable_name: "verify_agent_present"
+          }
+        ]
+      }
+    }
+  }
+}
+
+# Cancels staged builder temporary state on ADK 2.x (`/dev/apps/{app}/builder/cancel`)
+# or ADK 1.x (`/builder/app/{app}/cancel`).
+actions: {
+  name: "cleanup_builder_tmp"
+  action_phase: ACTION_PHASE_DETECTION
+  http_request: {
+    method: POST
+    uri: "/dev/apps/{{ agent_name }}/builder/cancel"
+    uri: "/builder/app/{{ agent_name }}/cancel"
+    client_options: {
+      disable_follow_redirects: true
+    }
+    response: {
+      http_status: 200
+    }
+  }
+}
+
+#############
+# WORKFLOWS #
+#############
+
+workflows: {
+  variables: [
+    { name: "agent_name" value: "tsunami_security_scan_vb" }
+  ]
+
+  actions: [
+    "prefilter_list_apps",
+    "stage_builder_yaml_tmp",
+    "commit_builder_yaml",
+    "verify_agent_created"
+  ]
+}
