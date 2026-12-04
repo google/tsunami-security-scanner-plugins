@@ -16,9 +16,12 @@
 package com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.tester;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
+import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.proto.CredentialType;
 import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.provider.TestCredential;
 import com.google.tsunami.proto.NetworkService;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Credential testers are in charge of testing valid credentials against provided service.
@@ -37,6 +40,23 @@ public abstract class CredentialTester {
 
   /** Indicates if testing should be performaed in the batched mode. */
   public abstract boolean batched();
+
+  /**
+   * Returns an optional canonical service name (for example, {@code "ms-wbt-server"}) to use when
+   * selecting service-default credentials and formatting vulnerability reports, overriding
+   * unverified or fallback port-scanner labels such as {@code "tcpwrapped"} or {@code "unknown"}.
+   */
+  public Optional<String> targetServiceName() {
+    return Optional.empty();
+  }
+
+  /**
+   * Returns an optional allow-list of {@link CredentialType}s to use when this tester runs. An
+   * empty set means all configured {@link CredentialProvider}s are used.
+   */
+  public ImmutableSet<CredentialType> allowedCredentialTypes() {
+    return ImmutableSet.of();
+  }
 
   /**
    * Tests a set of credentials against provided service.

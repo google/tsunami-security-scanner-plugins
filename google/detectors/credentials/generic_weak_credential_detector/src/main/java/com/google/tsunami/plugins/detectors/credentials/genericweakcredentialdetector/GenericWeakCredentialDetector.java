@@ -16,17 +16,17 @@
 package com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector;
 
 import static com.google.common.base.Preconditions.checkNotNull;
-import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Ascii;
 import com.google.common.base.Stopwatch;
-import com.google.common.collect.ImmutableCollection;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
-import com.google.common.collect.ImmutableMultimap;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.MultimapBuilder;
+import com.google.common.collect.Multimaps;
+import com.google.common.collect.SetMultimap;
 import com.google.common.flogger.GoogleLogger;
 import com.google.protobuf.util.Timestamps;
 import com.google.tsunami.common.data.NetworkServiceUtils;
@@ -40,7 +40,9 @@ import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdet
 import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.provider.CredentialProvider;
 import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.provider.TestCredential;
 import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.tester.CredentialTester;
+import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.testers.hydra.HydraCredentialTester;
 import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.testers.ncrack.NcrackCredentialTester;
+import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.testers.rdp.RdpCredentialTester;
 import com.google.tsunami.proto.AdditionalDetail;
 import com.google.tsunami.proto.Credential;
 import com.google.tsunami.proto.Credentials;
@@ -53,12 +55,11 @@ import com.google.tsunami.proto.TargetInfo;
 import com.google.tsunami.proto.Vulnerability;
 import com.google.tsunami.proto.VulnerabilityId;
 import java.time.Clock;
-import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import javax.inject.Inject;
 
@@ -80,15 +81,8 @@ public final class GenericWeakCredentialDetector implements VulnDetector {
   private static final Severity DEFAULT_SEVERITY = Severity.CRITICAL;
 
   @VisibleForTesting final ImmutableSet<CredentialProvider> providers;
-  private final ImmutableSet<CredentialTester> testers;
+  @VisibleForTesting final ImmutableSet<CredentialTester> testers;
   private final Clock utcClock;
-
-  // TODO(b/287138065): Abstract out service type, which could have multiple names like "mongod" &
-  // "mongodb"
-  // By default, a cred tester uses all the credentials provided by all the providers.
-  // If a tester prefer faster scanning, explicitly specify the types of credentials to be used.
-  private static final ImmutableMultimap<String, CredentialType>
-      SERVICE_SPECIFIC_CREDENTIALS_OVERRIDE = ImmutableMultimap.of();
 
   private static final ImmutableMap<String, String> FINDING_SERVICE_OVERRIDE =
       ImmutableMap.of("ms-wbt-server", "rdp");
@@ -147,76 +141,119 @@ public final class GenericWeakCredentialDetector implements VulnDetector {
       TargetInfo targetInfo,
       NetworkService networkService,
       DetectionReportList.Builder detectionReportsBuilder) {
-    ImmutableList<TestCredential> weakCredentials =
+    boolean rdpTesterAccepted =
         testers.stream()
-            .filter(tester -> tester.canAccept(networkService))
-            .map(tester -> runTesterAndAddFinding(networkService, tester))
-            .flatMap(Collection::stream)
-            .collect(toImmutableList());
-
-    if (!weakCredentials.isEmpty()) {
-      addFindingForCredential(targetInfo, networkService, weakCredentials, detectionReportsBuilder);
+            .anyMatch(tester ->
+                tester instanceof RdpCredentialTester && tester.canAccept(networkService));
+    SetMultimap<String, TestCredential> credentialsByServiceName =
+        MultimapBuilder.linkedHashKeys().linkedHashSetValues().build();
+    for (CredentialTester tester : testers) {
+      if (rdpTesterAccepted && tester instanceof HydraCredentialTester) {
+        continue;
+      }
+      if (!tester.canAccept(networkService)) {
+        continue;
+      }
+      ImmutableList<TestCredential> discovered = runTesterAndAddFinding(networkService, tester);
+      if (!discovered.isEmpty()) {
+        String effectiveServiceName = resolveFindingServiceName(networkService, tester);
+        credentialsByServiceName.putAll(effectiveServiceName, discovered);
+      }
     }
+
+    Multimaps.asMap(credentialsByServiceName)
+        .forEach((serviceName, credentials) ->
+            addFindingForCredential(
+                targetInfo,
+                networkService,
+                serviceName,
+                ImmutableList.copyOf(credentials),
+                detectionReportsBuilder));
   }
 
   private ImmutableList<TestCredential> runTesterAndAddFinding(
       NetworkService networkService, CredentialTester tester) {
-
     // Multiple providers could give the same credentials, so create
     // a set to dedupe them before testing.
     HashSet<TestCredential> credentials = new LinkedHashSet<>();
 
-    String serviceName = NetworkServiceUtils.getServiceName(networkService);
+    Optional<String> testerTargetService = getTesterTargetService(tester);
+    NetworkService providerLookupService =
+        testerTargetService
+            .map(overrideName ->
+                networkService.toBuilder()
+                    .setServiceName(overrideName)
+                    .clearSoftware()
+                    .clearServiceContext()
+                    .build())
+            .orElse(networkService);
 
-    ImmutableSet<CredentialProvider> effectiveProvider = providers;
-    if (SERVICE_SPECIFIC_CREDENTIALS_OVERRIDE.containsKey(serviceName)) {
-      ImmutableCollection<CredentialType> credTypes =
-          SERVICE_SPECIFIC_CREDENTIALS_OVERRIDE.get(serviceName);
-      effectiveProvider =
-          providers.stream()
-              .filter(provider -> credTypes.contains(provider.type()))
-              .collect(toImmutableSet());
-    }
+    ImmutableSet<CredentialType> allowedTypes = tester.allowedCredentialTypes();
+    ImmutableSet<CredentialProvider> effectiveProvider =
+        allowedTypes.isEmpty()
+            ? providers
+            : providers.stream()
+                .filter(provider -> allowedTypes.contains(provider.type()))
+                .collect(toImmutableSet());
 
     // Sort all providers according to their priorities
     ImmutableList<CredentialProvider> prioritizedCredProviders =
         ImmutableList.sortedCopyOf(CredentialProvider.comparator(), effectiveProvider);
     for (CredentialProvider provider : prioritizedCredProviders) {
-      provider.generateTestCredentials(networkService).forEachRemaining(credentials::add);
+      provider.generateTestCredentials(providerLookupService).forEachRemaining(credentials::add);
     }
 
     return new WeakCredentialComposer(ImmutableList.copyOf(credentials), tester)
         .run(networkService);
   }
 
+  private static Optional<String> getTesterTargetService(CredentialTester tester) {
+    Optional<String> override = tester.targetServiceName();
+    if (override.isEmpty()) {
+      return Optional.empty();
+    }
+    return Optional.of(Ascii.toLowerCase(override.get()));
+  }
+
+  private static String resolveFindingServiceName(
+      NetworkService networkService, CredentialTester tester) {
+    Optional<String> override = getTesterTargetService(tester);
+    if (override.isPresent()) {
+      String overridden = override.get();
+      return FINDING_SERVICE_OVERRIDE.getOrDefault(overridden, overridden);
+    }
+    return getServiceName(networkService);
+  }
+
   private void addFindingForCredential(
       TargetInfo targetInfo,
       NetworkService networkService,
+      String effectiveServiceName,
       ImmutableList<TestCredential> testCredentials,
       DetectionReportList.Builder detectionReportsBuilder) {
     detectionReportsBuilder.addDetectionReports(
         DetectionReport.newBuilder()
             .setTargetInfo(targetInfo)
             .setNetworkService(networkService)
-            .setDetectionTimestamp(Timestamps.fromMillis(Instant.now(utcClock).toEpochMilli()))
+            .setDetectionTimestamp(Timestamps.fromMillis(utcClock.instant().toEpochMilli()))
             .setDetectionStatus(DetectionStatus.VULNERABILITY_VERIFIED)
             .setVulnerability(
                 Vulnerability.newBuilder()
                     .setMainId(
                         VulnerabilityId.newBuilder()
                             .setPublisher("GOOGLE")
-                            .setValue(buildVulnerabilityId(networkService)))
+                            .setValue(buildVulnerabilityId(effectiveServiceName)))
                     .setSeverity(DEFAULT_SEVERITY)
-                    .setTitle(buildTitle(networkService))
+                    .setTitle(buildTitle(effectiveServiceName))
                     .setCvssV3("7.5") // CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
-                    .setDescription(buildDescription(networkService))
+                    .setDescription(buildDescription(networkService, effectiveServiceName))
                     .setRecommendation("Change the password of all affected users to a strong one.")
                     .addAdditionalDetails(buildCredentialDetail(testCredentials)))
             .build());
   }
 
-  private static String buildVulnerabilityId(NetworkService networkService) {
-    var name = "WEAK_CREDENTIALS_FOR_" + Ascii.toUpperCase(getServiceName(networkService));
+  private static String buildVulnerabilityId(String effectiveServiceName) {
+    var name = "WEAK_CREDENTIALS_FOR_" + Ascii.toUpperCase(effectiveServiceName);
     return name.replace(' ', '_');
   }
 
@@ -230,19 +267,19 @@ public final class GenericWeakCredentialDetector implements VulnDetector {
     return webServiceName.isEmpty() ? serviceName : webServiceName;
   }
 
-  private static String buildTitle(NetworkService networkService) {
-    return String.format("Weak '%s' service credential", getServiceName(networkService));
+  private static String buildTitle(String effectiveServiceName) {
+    return String.format("Weak '%s' service credential", effectiveServiceName);
   }
 
-  private static String buildDescription(NetworkService networkService) {
-    String affectedService = getServiceName(networkService);
+  private static String buildDescription(
+      NetworkService networkService, String effectiveServiceName) {
     String affectedPort =
         networkService.getNetworkEndpoint().hasPort()
             ? String.valueOf(networkService.getNetworkEndpoint().getPort().getPortNumber())
             : "unknown";
     return String.format(
         "Well known or weak credentials are detected for '%s' service on port '%s'.",
-        affectedService, affectedPort);
+        effectiveServiceName, affectedPort);
   }
 
   private static AdditionalDetail buildCredentialDetail(

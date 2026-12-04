@@ -17,7 +17,10 @@ package com.google.tsunami.plugins.detectors.credentials.genericweakcredentialde
 
 import static com.google.common.truth.Truth.assertThat;
 import static com.google.tsunami.common.data.NetworkEndpointUtils.forHostnameAndPort;
+import static com.google.tsunami.common.data.NetworkEndpointUtils.forIpAndPort;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -25,15 +28,24 @@ import static org.mockito.Mockito.when;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import com.google.errorprone.annotations.CanIgnoreReturnValue;
+import com.google.inject.AbstractModule;
 import com.google.inject.Guice;
 import com.google.protobuf.util.Timestamps;
 import com.google.tsunami.common.net.http.HttpClient;
 import com.google.tsunami.common.net.http.HttpClientModule;
 import com.google.tsunami.common.net.http.HttpStatus;
+import com.google.tsunami.common.net.socket.TsunamiSocketFactory;
 import com.google.tsunami.common.time.testing.FakeUtcClock;
+import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.clients.hydra.HydraClient;
+import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.clients.hydra.data.HydraRun;
+import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.clients.rdp.RdpCredentialClient;
+import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.proto.CredentialType;
+import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.proto.TargetService;
 import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.provider.CredentialProvider;
 import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.provider.TestCredential;
 import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.tester.CredentialTester;
+import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.testers.hydra.HydraCredentialTester;
+import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.testers.rdp.RdpCredentialTester;
 import com.google.tsunami.proto.AdditionalDetail;
 import com.google.tsunami.proto.Credential;
 import com.google.tsunami.proto.Credentials;
@@ -50,6 +62,7 @@ import com.google.tsunami.proto.Vulnerability;
 import com.google.tsunami.proto.VulnerabilityId;
 import com.google.tsunami.proto.WebServiceContext;
 import java.io.IOException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -124,6 +137,12 @@ public final class GenericWeakCredentialDetectorTest {
     when(tester1.canAccept(any())).thenReturn(true);
     when(tester2.canAccept(any())).thenReturn(true);
     when(tester3.canAccept(any())).thenReturn(true);
+    when(tester1.targetServiceName()).thenReturn(Optional.empty());
+    when(tester2.targetServiceName()).thenReturn(Optional.empty());
+    when(tester3.targetServiceName()).thenReturn(Optional.empty());
+    when(tester1.allowedCredentialTypes()).thenReturn(ImmutableSet.of());
+    when(tester2.allowedCredentialTypes()).thenReturn(ImmutableSet.of());
+    when(tester3.allowedCredentialTypes()).thenReturn(ImmutableSet.of());
 
     fakeUtcClock = FakeUtcClock.create().setNow(FAKE_NOW);
 
@@ -308,13 +327,17 @@ public final class GenericWeakCredentialDetectorTest {
   }
 
   @Test
-  public void run_whenMultipleTestersReportValidCredential_returnsSingleFinding() {
+  public void run_whenMultipleTestersReportValidCredential_returnsSingleFindingAndDeduplicates() {
     when(tester1.testValidCredentials(any(), any()))
-        .thenReturn(ImmutableList.of(TestCredential.create("username1", Optional.of("password1"))))
-        .thenReturn(ImmutableList.of());
+        .thenReturn(
+            ImmutableList.of(
+                TestCredential.create("username1", Optional.of("password1")),
+                TestCredential.create("username2", Optional.of("password2"))));
     when(tester2.testValidCredentials(any(), any()))
-        .thenReturn(ImmutableList.of(TestCredential.create("username2", Optional.of("password2"))))
-        .thenReturn(ImmutableList.of());
+        .thenReturn(
+            ImmutableList.of(
+                TestCredential.create("username1", Optional.of("password1")),
+                TestCredential.create("username3", Optional.of("password3"))));
     when(tester3.testValidCredentials(any(), any())).thenReturn(ImmutableList.of());
 
     DetectionReportList detectionReports = runDetectOnMockWebServer();
@@ -335,6 +358,10 @@ public final class GenericWeakCredentialDetectorTest {
                                     Credential.newBuilder()
                                         .setUsername("username2")
                                         .setPassword("password2"))
+                                .addCredential(
+                                    Credential.newBuilder()
+                                        .setUsername("username3")
+                                        .setPassword("password3"))
                                 .build()))
                 .build());
   }
@@ -363,5 +390,204 @@ public final class GenericWeakCredentialDetectorTest {
                                         .setPassword("password1"))
                                 .build()))
                 .build());
+  }
+
+  @Test
+  public void run_whenTesterOverridesTargetServiceName_usesCanonicalLookupAndFindingServiceName() {
+    when(provider1.type()).thenReturn(CredentialType.SERVICE_DEFAULT);
+    when(provider2.type()).thenReturn(CredentialType.TOP_100);
+    when(provider3.type()).thenReturn(CredentialType.TOP_100);
+    when(tester1.targetServiceName()).thenReturn(Optional.of("MS-WBT-SERVER"));
+    when(tester1.allowedCredentialTypes())
+        .thenReturn(ImmutableSet.of(CredentialType.SERVICE_DEFAULT));
+    when(tester1.testValidCredentials(any(), any()))
+        .thenReturn(ImmutableList.of(TestCredential.create("admin", Optional.of(""))));
+    when(tester2.canAccept(any())).thenReturn(false);
+    when(tester3.canAccept(any())).thenReturn(false);
+
+    NetworkService tcpwrappedRdp =
+        NetworkService.newBuilder()
+            .setNetworkEndpoint(forHostnameAndPort("localhost", 3389))
+            .setTransportProtocol(TransportProtocol.TCP)
+            .setServiceName("tcpwrapped")
+            .setSoftware(Software.newBuilder().setName("custom-banner").build())
+            .setServiceContext(
+                ServiceContext.newBuilder()
+                    .setWebServiceContext(
+                        WebServiceContext.newBuilder()
+                            .setSoftware(Software.newBuilder().setName("custom-web").build())
+                            .build())
+                    .build())
+            .build();
+
+    DetectionReportList reports =
+        plugin.detect(
+            TargetInfo.newBuilder()
+                .addNetworkEndpoints(forHostnameAndPort("localhost", 3389))
+                .build(),
+            ImmutableList.of(tcpwrappedRdp));
+
+    ArgumentCaptor<NetworkService> lookupCaptor = ArgumentCaptor.forClass(NetworkService.class);
+    verify(provider1).generateTestCredentials(lookupCaptor.capture());
+    assertThat(lookupCaptor.getValue().getServiceName()).isEqualTo("ms-wbt-server");
+    assertThat(lookupCaptor.getValue().hasSoftware()).isFalse();
+    assertThat(lookupCaptor.getValue().hasServiceContext()).isFalse();
+    verify(provider2, never()).generateTestCredentials(any());
+    verify(provider3, never()).generateTestCredentials(any());
+
+    assertThat(reports.getDetectionReportsList()).hasSize(1);
+    assertThat(reports.getDetectionReports(0).getNetworkService()).isEqualTo(tcpwrappedRdp);
+    Vulnerability vuln = reports.getDetectionReports(0).getVulnerability();
+    assertThat(vuln.getMainId().getValue()).isEqualTo("WEAK_CREDENTIALS_FOR_RDP");
+    assertThat(vuln.getTitle()).isEqualTo("Weak 'rdp' service credential");
+  }
+
+  @Test
+  public void run_whenAllowedCredentialTypesMatchesNoProvider_failsClosedWithoutFallback() {
+    when(provider1.type()).thenReturn(CredentialType.TOP_100);
+    when(provider2.type()).thenReturn(CredentialType.TOP_100);
+    when(provider3.type()).thenReturn(CredentialType.TOP_100);
+    when(tester1.allowedCredentialTypes())
+        .thenReturn(ImmutableSet.of(CredentialType.SERVICE_DEFAULT));
+    when(tester1.testValidCredentials(any(), any())).thenReturn(ImmutableList.of());
+    when(tester2.canAccept(any())).thenReturn(false);
+    when(tester3.canAccept(any())).thenReturn(false);
+
+    runDetectOnMockWebServer();
+
+    verify(provider1, never()).generateTestCredentials(any());
+    verify(provider2, never()).generateTestCredentials(any());
+    verify(provider3, never()).generateTestCredentials(any());
+    verify(tester1).testValidCredentials(any(), listCaptor1.capture());
+    assertThat(listCaptor1.getValue()).isEmpty();
+  }
+
+  @Test
+  public void run_whenTestersReportDifferentEffectiveServices_groupsIntoSeparateFindings() {
+    when(tester1.targetServiceName()).thenReturn(Optional.of("ms-wbt-server"));
+    when(tester1.testValidCredentials(any(), any()))
+        .thenReturn(ImmutableList.of(TestCredential.create("Administrator", Optional.of(""))));
+    when(tester2.targetServiceName()).thenReturn(Optional.empty());
+    when(tester2.testValidCredentials(any(), any()))
+        .thenReturn(ImmutableList.of(TestCredential.create("admin", Optional.of("password"))));
+    when(tester3.canAccept(any())).thenReturn(false);
+
+    DetectionReportList reports = runDetectOnMockWebServer();
+
+    assertThat(reports.getDetectionReportsList()).hasSize(2);
+    assertThat(reports.getDetectionReports(0).getVulnerability().getMainId().getValue())
+        .isEqualTo("WEAK_CREDENTIALS_FOR_RDP");
+    assertThat(
+            reports
+                .getDetectionReports(0)
+                .getVulnerability()
+                .getAdditionalDetails(0)
+                .getCredentials()
+                .getCredentialList())
+        .containsExactly(
+            Credential.newBuilder().setUsername("Administrator").setPassword("").build());
+    assertThat(reports.getDetectionReports(1).getVulnerability().getMainId().getValue())
+        .isEqualTo("WEAK_CREDENTIALS_FOR_WORD_PRESS");
+    assertThat(
+            reports
+                .getDetectionReports(1)
+                .getVulnerability()
+                .getAdditionalDetails(0)
+                .getCredentials()
+                .getCredentialList())
+        .containsExactly(
+            Credential.newBuilder().setUsername("admin").setPassword("password").build());
+  }
+
+  @Test
+  public void run_rdpService_skipsHydraWhenRdpTesterAcceptsAndKeepsTop100WhenRdpTesterDisabled()
+      throws IOException {
+    when(provider1.type()).thenReturn(CredentialType.SERVICE_DEFAULT);
+    when(provider2.type()).thenReturn(CredentialType.TOP_100);
+    when(provider3.type()).thenReturn(CredentialType.TOP_100);
+
+    TsunamiSocketFactory failingSockets = mock(TsunamiSocketFactory.class);
+    when(failingSockets.createSocket(any(String.class), any(int.class), any()))
+        .thenThrow(new IOException("refused"));
+    RdpCredentialClient rdpClient = new RdpCredentialClient(failingSockets, Duration.ofSeconds(1));
+
+    NetworkService rdpService =
+        NetworkService.newBuilder()
+            .setNetworkEndpoint(forIpAndPort("127.0.0.1", 3389))
+            .setTransportProtocol(TransportProtocol.TCP)
+            .setServiceName("ms-wbt-server")
+            .build();
+    TargetInfo targetInfo =
+        TargetInfo.newBuilder().addNetworkEndpoints(forIpAndPort("127.0.0.1", 3389)).build();
+
+    // Case 1: RdpCredentialTester accepts ms-wbt-server -> HydraCredentialTester is skipped.
+    FakeHydraClient skippedHydraClient = new FakeHydraClient();
+    HydraCredentialTester skippedHydraTester = createHydraTester(skippedHydraClient);
+    RdpCredentialTester activeRdpTester = new RdpCredentialTester(rdpClient);
+    GenericWeakCredentialDetector detectorWithActiveRdp =
+        new GenericWeakCredentialDetector(
+            ImmutableSet.of(provider1, provider2, provider3),
+            ImmutableSet.of(activeRdpTester, skippedHydraTester),
+            fakeUtcClock,
+            httpClient);
+    assertThat(
+            detectorWithActiveRdp
+                .detect(targetInfo, ImmutableList.of(rdpService))
+                .getDetectionReportsList())
+        .isEmpty();
+    assertThat(skippedHydraClient.runCalled).isFalse();
+
+    // Case 2: RdpCredentialTester is disabled via @NcrackExcludedTargetServices -> Hydra runs with
+    // all providers (including Top100Passwords) and default CredentialTester methods work cleanly.
+    FakeHydraClient activeHydraClient = new FakeHydraClient();
+    HydraCredentialTester activeHydraTester = createHydraTester(activeHydraClient);
+    RdpCredentialTester excludedRdpTester =
+        new RdpCredentialTester(rdpClient, ImmutableList.of(TargetService.RDP), 8);
+    assertThat(activeHydraTester.allowedCredentialTypes()).isEmpty();
+    assertThat(activeHydraTester.targetServiceName()).isEmpty();
+    GenericWeakCredentialDetector detectorWithExcludedRdp =
+        new GenericWeakCredentialDetector(
+            ImmutableSet.of(provider1, provider2, provider3),
+            ImmutableSet.of(excludedRdpTester, activeHydraTester),
+            fakeUtcClock,
+            httpClient);
+    assertThat(
+            detectorWithExcludedRdp
+                .detect(targetInfo, ImmutableList.of(rdpService))
+                .getDetectionReportsList())
+        .isEmpty();
+    assertThat(activeHydraClient.runCalled).isTrue();
+    assertThat(activeHydraClient.getTestCredentials()).hasSize(4);
+    assertThat(activeHydraClient.getTestCredentials().get(0)).isEqualTo(HIGH_PRIORITY_CRED);
+  }
+
+  private static HydraCredentialTester createHydraTester(HydraClient hydraClient) {
+    return Guice.createInjector(
+            new AbstractModule() {
+              @Override
+              protected void configure() {
+                bind(HydraClient.class).toInstance(hydraClient);
+              }
+            })
+        .getInstance(HydraCredentialTester.class);
+  }
+
+  private static final class FakeHydraClient extends HydraClient {
+    boolean runCalled;
+
+    FakeHydraClient() {
+      super("", /* enableHydra= */ false, null, null, new HydraClientCliOptions());
+    }
+
+    @Override
+    public boolean isEnableHydra() {
+      return true;
+    }
+
+    @Override
+    public HydraRun run() {
+      runCalled = true;
+      return HydraRun.create(ImmutableList.of());
+    }
   }
 }

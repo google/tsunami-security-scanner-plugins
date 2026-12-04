@@ -15,20 +15,30 @@
  */
 package com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector;
 
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.truth.Truth.assertThat;
+import static com.google.tsunami.common.data.NetworkEndpointUtils.forIpAndPort;
 import static junit.framework.Assert.assertTrue;
 import static org.junit.Assert.assertThrows;
 
 import com.google.common.collect.ImmutableList;
 import com.google.inject.AbstractModule;
 import com.google.inject.Guice;
+import com.google.inject.Injector;
 import com.google.tsunami.common.command.CommandExecutorModule;
 import com.google.tsunami.common.net.http.HttpClientModule;
+import com.google.tsunami.common.net.socket.TsunamiSocketFactoryModule;
 import com.google.tsunami.common.time.SystemUtcClockModule;
+import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.proto.DefaultCredentialsData;
+import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.proto.ServiceDefaultCredentials;
 import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.proto.TargetService;
 import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.provider.CredentialProvider;
 import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.provider.DefaultCredentials;
 import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.provider.Top100Passwords;
+import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.testers.rdp.RdpCredentialTester;
+import com.google.tsunami.proto.NetworkService;
+import com.google.tsunami.proto.TransportProtocol;
+import java.io.IOException;
 import javax.inject.Inject;
 import org.junit.Before;
 import org.junit.Test;
@@ -49,19 +59,23 @@ public final class GenericWeakCredentialDetectorBootstrapModuleTest {
 
   @Before
   public void setUp() {
-    Guice.createInjector(
-            new CommandExecutorModule(),
-            new HttpClientModule.Builder().build(),
-            new SystemUtcClockModule(),
-            module,
-            new AbstractModule() {
-              @Override
-              protected void configure() {
-                bind(GenericWeakCredentialDetectorConfigs.class).toInstance(configs);
-                bind(GenericWeakCredentialDetectorCliOptions.class).toInstance(cliOptions);
-              }
-            })
-        .injectMembers(this);
+    createTestInjector().injectMembers(this);
+  }
+
+  private Injector createTestInjector() {
+    return Guice.createInjector(
+        new CommandExecutorModule(),
+        new HttpClientModule.Builder().build(),
+        new TsunamiSocketFactoryModule(),
+        new SystemUtcClockModule(),
+        module,
+        new AbstractModule() {
+          @Override
+          protected void configure() {
+            bind(GenericWeakCredentialDetectorConfigs.class).toInstance(configs);
+            bind(GenericWeakCredentialDetectorCliOptions.class).toInstance(cliOptions);
+          }
+        });
   }
 
   @Test
@@ -69,6 +83,66 @@ public final class GenericWeakCredentialDetectorBootstrapModuleTest {
     assertThat(detector.providers).hasSize(2);
     for (CredentialProvider provider : detector.providers) {
       assertTrue(provider instanceof DefaultCredentials || provider instanceof Top100Passwords);
+    }
+    NetworkService rdpService =
+        NetworkService.newBuilder()
+            .setNetworkEndpoint(forIpAndPort("127.0.0.1", 3389))
+            .setTransportProtocol(TransportProtocol.TCP)
+            .setServiceName("ms-wbt-server")
+            .build();
+    RdpCredentialTester rdpTester =
+        detector.testers.stream()
+            .filter(RdpCredentialTester.class::isInstance)
+            .map(RdpCredentialTester.class::cast)
+            .findFirst()
+            .orElseThrow();
+    assertThat(rdpTester.canAccept(rdpService)).isTrue();
+  }
+
+  @Test
+  public void rdpCredentialTester_whenRdpExcludedViaCliOrConfigs_rejectsRdpService() {
+    NetworkService rdpService =
+        NetworkService.newBuilder()
+            .setNetworkEndpoint(forIpAndPort("127.0.0.1", 3389))
+            .setTransportProtocol(TransportProtocol.TCP)
+            .setServiceName("ms-wbt-server")
+            .build();
+
+    cliOptions.excludedTargetServices = ImmutableList.of("RDP");
+    GenericWeakCredentialDetector excludedViaCli =
+        createTestInjector().getInstance(GenericWeakCredentialDetector.class);
+    RdpCredentialTester cliRdpTester =
+        excludedViaCli.testers.stream()
+            .filter(RdpCredentialTester.class::isInstance)
+            .map(RdpCredentialTester.class::cast)
+            .findFirst()
+            .orElseThrow();
+    assertThat(cliRdpTester.canAccept(rdpService)).isFalse();
+
+    cliOptions.excludedTargetServices = ImmutableList.of();
+    configs.excludedTargetServices = ImmutableList.of("RDP");
+    GenericWeakCredentialDetector excludedViaConfig =
+        createTestInjector().getInstance(GenericWeakCredentialDetector.class);
+    RdpCredentialTester configRdpTester =
+        excludedViaConfig.testers.stream()
+            .filter(RdpCredentialTester.class::isInstance)
+            .map(RdpCredentialTester.class::cast)
+            .findFirst()
+            .orElseThrow();
+    assertThat(configRdpTester.canAccept(rdpService)).isFalse();
+  }
+
+  @Test
+  public void providesDefaultCredentialsData_msWbtServerEntriesHaveAtMostThreePasswordsPerAccount()
+      throws IOException {
+    DefaultCredentialsData data = module.providesDefaultCredentialsData();
+    ImmutableList<ServiceDefaultCredentials> rdpDefaults =
+        data.getServiceDefaultCredentialsList().stream()
+            .filter(entry -> entry.getServiceName().equals("ms-wbt-server"))
+            .collect(toImmutableList());
+    assertThat(rdpDefaults).isNotEmpty();
+    for (ServiceDefaultCredentials entry : rdpDefaults) {
+      assertThat(entry.getDefaultPasswordsCount()).isAtMost(3);
     }
   }
 
