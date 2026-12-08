@@ -147,9 +147,10 @@ public final class WebServiceFingerprinterConfigs {
             "The maximum content size in bytes the web fingerprinter stores as part of the"
                 + " crawl results in the final scan results. Large content size could increase"
                 + " memory usage when crawling web services hosting large static files and trigger"
-                + " OOM errors. The content larger than the limit are still hashed for service"
-                + " fingerprint, they are only excluded in the WebServiceContext for recording"
-                + " purpose. Default to 10KB. ")
+                + " OOM errors. Responses larger than the limit are still hashed for service"
+                + " fingerprinting, and their crawl result metadata (such as URL and response code)"
+                + " is still recorded in WebServiceContext with the response body omitted. Default"
+                + " to 10KB.")
     Long maxRecordingContentSize;
 
     @Parameter(
