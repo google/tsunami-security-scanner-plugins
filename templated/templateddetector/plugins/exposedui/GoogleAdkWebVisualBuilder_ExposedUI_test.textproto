@@ -6,7 +6,7 @@ config: {
 }
 
 tests: {
-  name: "whenDevServerBuilderSaveVulnerable_returnsTrue"
+  name: "whenDevServerBuilderStageVulnerable_returnsTrue"
   expect_vulnerability: true
 
   mock_http_server: {
@@ -20,11 +20,11 @@ tests: {
         body_content: "[\"sample_agent\"]"
       },
       {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder/save?tmp=true"
+        uri: "/dev/apps/sample_agent/builder/save?tmp=true"
         status: 200
         condition: {
           request_type: POST
-          body_content: "root_agent.yaml"
+          body_content: "sample_agent/tsunami_vb_scan.yaml"
         }
         headers: [
           { name: "Content-Type" value: "application/json" }
@@ -32,19 +32,15 @@ tests: {
         body_content: "true"
       },
       {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder/save"
-        status: 200
-        condition: {
-          request_type: POST
-          body_content: "root_agent.yaml"
-        }
+        uri: "/dev/apps/sample_agent/builder/save"
+        status: 500
         headers: [
           { name: "Content-Type" value: "application/json" }
         ]
-        body_content: "true"
+        body_content: "false"
       },
       {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder"
+        uri: "/dev/apps/sample_agent/builder?tmp=true&file_path=tsunami_vb_scan.yaml"
         status: 200
         condition: {
           request_type: GET
@@ -52,10 +48,10 @@ tests: {
         headers: [
           { name: "Content-Type" value: "application/x-yaml" }
         ]
-        body_content: "name: tsunami_security_scan_vb\nmodel: gemini-2.5-flash\ninstruction: Security verification scan\n"
+        body_content: "name: \"sample_agent\"\nmodel: gemini-2.5-flash\ninstruction: Tsunami security verification scan for visual builder {{ T_UTL_CURRENT_TIMESTAMP_MS }}\n"
       },
       {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder/cancel"
+        uri: "/dev/apps/sample_agent/builder/cancel"
         status: 200
         condition: {
           request_type: POST
@@ -70,7 +66,7 @@ tests: {
 }
 
 tests: {
-  name: "whenLegacyV1BuilderSaveVulnerable_returnsTrue"
+  name: "whenLegacyV1BuilderStageVulnerable_returnsTrue"
   expect_vulnerability: true
 
   mock_http_server: {
@@ -84,7 +80,7 @@ tests: {
         body_content: "[\"sample_agent\"]"
       },
       {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder/save?tmp=true"
+        uri: "/dev/apps/sample_agent/builder/save?tmp=true"
         status: 404
         condition: {
           request_type: POST
@@ -99,38 +95,23 @@ tests: {
         status: 200
         condition: {
           request_type: POST
-          body_content: "root_agent.yaml"
+          body_content: "sample_agent/tsunami_vb_scan.yaml"
         }
         headers: [
           { name: "Content-Type" value: "application/json" }
         ]
         body_content: "true"
-      },
-      {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder/save"
-        status: 404
-        condition: {
-          request_type: POST
-        }
-        headers: [
-          { name: "Content-Type" value: "application/json" }
-        ]
-        body_content: "{\"detail\":\"Not Found\"}"
       },
       {
         uri: "/builder/save"
-        status: 200
-        condition: {
-          request_type: POST
-          body_content: "root_agent.yaml"
-        }
+        status: 500
         headers: [
           { name: "Content-Type" value: "application/json" }
         ]
-        body_content: "true"
+        body_content: "false"
       },
       {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder"
+        uri: "/dev/apps/sample_agent/builder?tmp=true&file_path=tsunami_vb_scan.yaml"
         status: 404
         condition: {
           request_type: GET
@@ -141,7 +122,7 @@ tests: {
         body_content: "{\"detail\":\"Not Found\"}"
       },
       {
-        uri: "/builder/app/tsunami_security_scan_vb"
+        uri: "/builder/app/sample_agent?tmp=true&file_path=tsunami_vb_scan.yaml"
         status: 200
         condition: {
           request_type: GET
@@ -149,10 +130,21 @@ tests: {
         headers: [
           { name: "Content-Type" value: "application/x-yaml" }
         ]
-        body_content: "name: tsunami_security_scan_vb\nmodel: gemini-2.5-flash\ninstruction: Security verification scan\n"
+        body_content: "name: \"sample_agent\"\nmodel: gemini-2.5-flash\ninstruction: Tsunami security verification scan for visual builder {{ T_UTL_CURRENT_TIMESTAMP_MS }}\n"
       },
       {
-        uri: "/builder/app/tsunami_security_scan_vb/cancel"
+        uri: "/dev/apps/sample_agent/builder/cancel"
+        status: 200
+        condition: {
+          request_type: POST
+        }
+        headers: [
+          { name: "Content-Type" value: "text/html" }
+        ]
+        body_content: "<html>spa</html>"
+      },
+      {
+        uri: "/builder/app/sample_agent/cancel"
         status: 200
         condition: {
           request_type: POST
@@ -167,7 +159,7 @@ tests: {
 }
 
 tests: {
-  name: "whenLegacyV1ListAppsFallbackVulnerable_returnsTrue"
+  name: "whenContainerOnlyAllowsWritesUnderDeployedAgent_returnsTrue"
   expect_vulnerability: true
 
   mock_http_server: {
@@ -178,10 +170,10 @@ tests: {
         headers: [
           { name: "Content-Type" value: "application/json" }
         ]
-        body_content: "[\"sample_agent\",\"tsunami_security_scan_vb\"]"
+        body_content: "[\"deployed_agent\",\"second_agent\"]"
       },
       {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder/save?tmp=true"
+        uri: "/dev/apps/deployed_agent/builder/save?tmp=true"
         status: 404
         condition: {
           request_type: POST
@@ -196,30 +188,89 @@ tests: {
         status: 200
         condition: {
           request_type: POST
-          body_content: "root_agent.yaml"
+          body_content: "deployed_agent/tsunami_vb_scan.yaml"
         }
         headers: [
           { name: "Content-Type" value: "application/json" }
         ]
         body_content: "true"
-      },
-      {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder/save"
-        status: 404
-        condition: {
-          request_type: POST
-        }
-        headers: [
-          { name: "Content-Type" value: "application/json" }
-        ]
-        body_content: "{\"detail\":\"Not Found\"}"
       },
       {
         uri: "/builder/save"
         status: 200
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+        body_content: "false"
+      },
+      {
+        uri: "/dev/apps/deployed_agent/builder?tmp=true&file_path=tsunami_vb_scan.yaml"
+        status: 404
+        condition: {
+          request_type: GET
+        }
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+        body_content: "{\"detail\":\"Not Found\"}"
+      },
+      {
+        uri: "/builder/app/deployed_agent?tmp=true&file_path=tsunami_vb_scan.yaml"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        headers: [
+          { name: "Content-Type" value: "application/x-yaml" }
+        ]
+        body_content: "name: \"deployed_agent\"\nmodel: gemini-2.5-flash\ninstruction: Tsunami security verification scan for visual builder {{ T_UTL_CURRENT_TIMESTAMP_MS }}\n"
+      },
+      {
+        uri: "/dev/apps/deployed_agent/builder/cancel"
+        status: 404
         condition: {
           request_type: POST
-          body_content: "root_agent.yaml"
+        }
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+        body_content: "{\"detail\":\"Not Found\"}"
+      },
+      {
+        uri: "/builder/app/deployed_agent/cancel"
+        status: 200
+        condition: {
+          request_type: POST
+        }
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+        body_content: "true"
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenNestedAndHyphenatedAgentsListed_returnsTrue"
+  expect_vulnerability: true
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/list-apps"
+        status: 200
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+        body_content: "[\"group.sub_agent\",\"1st-my-agent\"]"
+      },
+      {
+        uri: "/dev/apps/1st-my-agent/builder/save?tmp=true"
+        status: 200
+        condition: {
+          request_type: POST
+          body_content: "1st-my-agent/tsunami_vb_scan.yaml"
         }
         headers: [
           { name: "Content-Type" value: "application/json" }
@@ -227,29 +278,18 @@ tests: {
         body_content: "true"
       },
       {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder"
-        status: 404
+        uri: "/dev/apps/1st-my-agent/builder?tmp=true&file_path=tsunami_vb_scan.yaml"
+        status: 200
         condition: {
           request_type: GET
         }
         headers: [
-          { name: "Content-Type" value: "application/json" }
+          { name: "Content-Type" value: "application/x-yaml" }
         ]
-        body_content: "{\"detail\":\"Not Found\"}"
+        body_content: "name: \"1st-my-agent\"\nmodel: gemini-2.5-flash\ninstruction: Tsunami security verification scan for visual builder {{ T_UTL_CURRENT_TIMESTAMP_MS }}\n"
       },
       {
-        uri: "/builder/app/tsunami_security_scan_vb"
-        status: 404
-        condition: {
-          request_type: GET
-        }
-        headers: [
-          { name: "Content-Type" value: "application/json" }
-        ]
-        body_content: "{\"detail\":\"Not Found\"}"
-      },
-      {
-        uri: "/builder/app/tsunami_security_scan_vb/cancel"
+        uri: "/dev/apps/1st-my-agent/builder/cancel"
         status: 200
         condition: {
           request_type: POST
@@ -282,11 +322,11 @@ tests: {
         status: 404
       },
       {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder/save?tmp=true"
+        uri: "/dev/apps/sample_agent/builder/save?tmp=true"
         status: 200
         condition: {
           request_type: POST
-          body_content: "root_agent.yaml"
+          body_content: "sample_agent/tsunami_vb_scan.yaml"
         }
         headers: [
           { name: "Content-Type" value: "application/json" }
@@ -294,19 +334,7 @@ tests: {
         body_content: "true"
       },
       {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder/save"
-        status: 200
-        condition: {
-          request_type: POST
-          body_content: "root_agent.yaml"
-        }
-        headers: [
-          { name: "Content-Type" value: "application/json" }
-        ]
-        body_content: "true"
-      },
-      {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder"
+        uri: "/dev/apps/sample_agent/builder?tmp=true&file_path=tsunami_vb_scan.yaml"
         status: 200
         condition: {
           request_type: GET
@@ -314,10 +342,10 @@ tests: {
         headers: [
           { name: "Content-Type" value: "application/x-yaml" }
         ]
-        body_content: "name: tsunami_security_scan_vb\nmodel: gemini-2.5-flash\ninstruction: Security verification scan\n"
+        body_content: "name: \"sample_agent\"\nmodel: gemini-2.5-flash\ninstruction: Tsunami security verification scan for visual builder {{ T_UTL_CURRENT_TIMESTAMP_MS }}\n"
       },
       {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder/cancel"
+        uri: "/dev/apps/sample_agent/builder/cancel"
         status: 200
         condition: {
           request_type: POST
@@ -346,12 +374,12 @@ tests: {
         body_content: "[\"sample_agent\"]"
       },
       {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder/save?tmp=true"
+        uri: "/dev/apps/sample_agent/builder/save?tmp=true"
         status: 403
         headers: [
           { name: "Content-Type" value: "application/json" }
         ]
-        body_content: "{\"detail\":\"This /dev endpoint only accepts requests from the machine running the server.\"}"
+        body_content: "{\"detail\":\"This endpoint only accepts requests from the machine running the server.\"}"
       },
       {
         uri: "/builder/save?tmp=true"
@@ -362,20 +390,12 @@ tests: {
         body_content: "{\"detail\":\"Not Found\"}"
       },
       {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder/save"
-        status: 200
-        headers: [
-          { name: "Content-Type" value: "application/json" }
-        ]
-        body_content: "true"
-      },
-      {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder"
+        uri: "/dev/apps/sample_agent/builder?tmp=true&file_path=tsunami_vb_scan.yaml"
         status: 200
         headers: [
           { name: "Content-Type" value: "application/x-yaml" }
         ]
-        body_content: "name: tsunami_security_scan_vb\nmodel: gemini-2.5-flash\ninstruction: Security verification scan\n"
+        body_content: "name: \"sample_agent\"\nmodel: gemini-2.5-flash\ninstruction: Tsunami security verification scan for visual builder {{ T_UTL_CURRENT_TIMESTAMP_MS }}\n"
       }
     ]
   }
@@ -396,7 +416,7 @@ tests: {
         body_content: "[\"sample_agent\"]"
       },
       {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder/save?tmp=true"
+        uri: "/dev/apps/sample_agent/builder/save?tmp=true"
         status: 404
         headers: [
           { name: "Content-Type" value: "application/json" }
@@ -412,20 +432,80 @@ tests: {
         body_content: "{\"detail\":\"Not Found\"}"
       },
       {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder/save"
+        uri: "/dev/apps/sample_agent/builder?tmp=true&file_path=tsunami_vb_scan.yaml"
+        status: 200
+        headers: [
+          { name: "Content-Type" value: "application/x-yaml" }
+        ]
+        body_content: "name: \"sample_agent\"\nmodel: gemini-2.5-flash\ninstruction: Tsunami security verification scan for visual builder {{ T_UTL_CURRENT_TIMESTAMP_MS }}\n"
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenNoAgentListed_returnsFalse"
+  expect_vulnerability: false
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/list-apps?relative_path=./"
+        status: 200
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+        body_content: "[]"
+      },
+      {
+        uri: "/list-apps"
+        status: 200
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+        body_content: "[]"
+      },
+      {
+        uri: "TSUNAMI_MAGIC_ANY_URI"
         status: 200
         headers: [
           { name: "Content-Type" value: "application/json" }
         ]
         body_content: "true"
-      },
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenOnlyDotNestedAgentsListed_returnsFalse"
+  expect_vulnerability: false
+
+  mock_http_server: {
+    mock_responses: [
       {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder"
+        uri: "/list-apps?relative_path=./"
         status: 200
         headers: [
-          { name: "Content-Type" value: "application/x-yaml" }
+          { name: "Content-Type" value: "application/json" }
         ]
-        body_content: "name: tsunami_security_scan_vb\nmodel: gemini-2.5-flash\ninstruction: Security verification scan\n"
+        body_content: "[\"group.sub_agent\"]"
+      },
+      {
+        uri: "/list-apps"
+        status: 200
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+        body_content: "[\"group.sub_agent\"]"
+      },
+      {
+        uri: "TSUNAMI_MAGIC_ANY_URI"
+        status: 200
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+        body_content: "true"
       }
     ]
   }
@@ -446,7 +526,7 @@ tests: {
         body_content: "[\"sample_agent\"]"
       },
       {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder/save?tmp=true"
+        uri: "/dev/apps/sample_agent/builder/save?tmp=true"
         status: 200
         headers: [
           { name: "Content-Type" value: "application/json" }
@@ -462,70 +542,12 @@ tests: {
         body_content: "{\"detail\":\"Not Found\"}"
       },
       {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder/save"
-        status: 200
-        headers: [
-          { name: "Content-Type" value: "application/json" }
-        ]
-        body_content: "true"
-      },
-      {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder"
+        uri: "/dev/apps/sample_agent/builder?tmp=true&file_path=tsunami_vb_scan.yaml"
         status: 200
         headers: [
           { name: "Content-Type" value: "application/x-yaml" }
         ]
-        body_content: "name: tsunami_security_scan_vb\nmodel: gemini-2.5-flash\ninstruction: Security verification scan\n"
-      }
-    ]
-  }
-}
-
-tests: {
-  name: "whenCommitReturnsNonExactJson_returnsFalse"
-  expect_vulnerability: false
-
-  mock_http_server: {
-    mock_responses: [
-      {
-        uri: "/list-apps"
-        status: 200
-        headers: [
-          { name: "Content-Type" value: "application/json" }
-        ]
-        body_content: "[\"sample_agent\"]"
-      },
-      {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder/save?tmp=true"
-        status: 200
-        headers: [
-          { name: "Content-Type" value: "application/json" }
-        ]
-        body_content: "true"
-      },
-      {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder/save"
-        status: 200
-        headers: [
-          { name: "Content-Type" value: "application/json" }
-        ]
-        body_content: "{\"success\":false,\"untrusted\":true}"
-      },
-      {
-        uri: "/builder/save"
-        status: 404
-        headers: [
-          { name: "Content-Type" value: "application/json" }
-        ]
-        body_content: "{\"detail\":\"Not Found\"}"
-      },
-      {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder"
-        status: 200
-        headers: [
-          { name: "Content-Type" value: "application/x-yaml" }
-        ]
-        body_content: "name: tsunami_security_scan_vb\nmodel: gemini-2.5-flash\ninstruction: Security verification scan\n"
+        body_content: "name: \"sample_agent\"\nmodel: gemini-2.5-flash\ninstruction: Tsunami security verification scan for visual builder {{ T_UTL_CURRENT_TIMESTAMP_MS }}\n"
       }
     ]
   }
@@ -546,7 +568,7 @@ tests: {
         body_content: "[\"sample_agent\"]"
       },
       {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder/save?tmp=true"
+        uri: "/dev/apps/sample_agent/builder/save?tmp=true"
         status: 302
         headers: [
           { name: "Location" value: "/login" }
@@ -568,20 +590,12 @@ tests: {
         body_content: "true"
       },
       {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder/save"
-        status: 200
-        headers: [
-          { name: "Content-Type" value: "application/json" }
-        ]
-        body_content: "true"
-      },
-      {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder"
+        uri: "/dev/apps/sample_agent/builder?tmp=true&file_path=tsunami_vb_scan.yaml"
         status: 200
         headers: [
           { name: "Content-Type" value: "application/x-yaml" }
         ]
-        body_content: "name: tsunami_security_scan_vb\nmodel: gemini-2.5-flash\ninstruction: Security verification scan\n"
+        body_content: "name: \"sample_agent\"\nmodel: gemini-2.5-flash\ninstruction: Tsunami security verification scan for visual builder {{ T_UTL_CURRENT_TIMESTAMP_MS }}\n"
       }
     ]
   }
@@ -602,7 +616,7 @@ tests: {
         body_content: "[\"sample_agent\"]"
       },
       {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder/save?tmp=true"
+        uri: "/dev/apps/sample_agent/builder/save?tmp=true"
         status: 200
         headers: [
           { name: "Content-Type" value: "text/html" }
@@ -618,39 +632,23 @@ tests: {
         body_content: "true"
       },
       {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder/save"
-        status: 200
-        headers: [
-          { name: "Content-Type" value: "application/json" }
-        ]
-        body_content: "true"
-      },
-      {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder"
+        uri: "/dev/apps/sample_agent/builder?tmp=true&file_path=tsunami_vb_scan.yaml"
         status: 200
         headers: [
           { name: "Content-Type" value: "application/x-yaml" }
         ]
-        body_content: "name: tsunami_security_scan_vb\nmodel: gemini-2.5-flash\ninstruction: Security verification scan\n"
+        body_content: "name: \"sample_agent\"\nmodel: gemini-2.5-flash\ninstruction: Tsunami security verification scan for visual builder {{ T_UTL_CURRENT_TIMESTAMP_MS }}\n"
       }
     ]
   }
 }
 
 tests: {
-  name: "whenSaveSucceedsButAgentNotListed_returnsFalse"
+  name: "whenStageSucceedsButMarkerNotReadBack_returnsFalse"
   expect_vulnerability: false
 
   mock_http_server: {
     mock_responses: [
-      {
-        uri: "/list-apps?relative_path=./"
-        status: 200
-        headers: [
-          { name: "Content-Type" value: "application/json" }
-        ]
-        body_content: "[\"sample_agent\"]"
-      },
       {
         uri: "/list-apps"
         status: 200
@@ -660,7 +658,7 @@ tests: {
         body_content: "[\"sample_agent\"]"
       },
       {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder/save?tmp=true"
+        uri: "/dev/apps/sample_agent/builder/save?tmp=true"
         status: 200
         headers: [
           { name: "Content-Type" value: "application/json" }
@@ -668,15 +666,7 @@ tests: {
         body_content: "true"
       },
       {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder/save"
-        status: 200
-        headers: [
-          { name: "Content-Type" value: "application/json" }
-        ]
-        body_content: "true"
-      },
-      {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder"
+        uri: "/dev/apps/sample_agent/builder?tmp=true&file_path=tsunami_vb_scan.yaml"
         status: 200
         headers: [
           { name: "Content-Type" value: "text/plain" }
@@ -684,12 +674,20 @@ tests: {
         body_content: ""
       },
       {
-        uri: "/builder/app/tsunami_security_scan_vb"
+        uri: "/builder/app/sample_agent?tmp=true&file_path=tsunami_vb_scan.yaml"
         status: 404
         headers: [
           { name: "Content-Type" value: "application/json" }
         ]
         body_content: "{\"detail\":\"Not Found\"}"
+      },
+      {
+        uri: "/dev/apps/sample_agent/builder/cancel"
+        status: 200
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+        body_content: "true"
       }
     ]
   }
@@ -710,7 +708,7 @@ tests: {
         status: 404
       },
       {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder/save?tmp=true"
+        uri: "/dev/apps/sample_agent/builder/save?tmp=true"
         status: 200
         headers: [
           { name: "Content-Type" value: "application/json" }
@@ -718,20 +716,12 @@ tests: {
         body_content: "true"
       },
       {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder/save"
-        status: 200
-        headers: [
-          { name: "Content-Type" value: "application/json" }
-        ]
-        body_content: "true"
-      },
-      {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder"
+        uri: "/dev/apps/sample_agent/builder?tmp=true&file_path=tsunami_vb_scan.yaml"
         status: 200
         headers: [
           { name: "Content-Type" value: "application/x-yaml" }
         ]
-        body_content: "name: tsunami_security_scan_vb\nmodel: gemini-2.5-flash\ninstruction: Security verification scan\n"
+        body_content: "name: \"sample_agent\"\nmodel: gemini-2.5-flash\ninstruction: Tsunami security verification scan for visual builder {{ T_UTL_CURRENT_TIMESTAMP_MS }}\n"
       }
     ]
   }
@@ -760,7 +750,7 @@ tests: {
         body_content: "{\"errors\":[\"not found\"]}"
       },
       {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder/save?tmp=true"
+        uri: "/dev/apps/sample_agent/builder/save?tmp=true"
         status: 200
         headers: [
           { name: "Content-Type" value: "application/json" }
@@ -768,20 +758,12 @@ tests: {
         body_content: "true"
       },
       {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder/save"
-        status: 200
-        headers: [
-          { name: "Content-Type" value: "application/json" }
-        ]
-        body_content: "true"
-      },
-      {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder"
+        uri: "/dev/apps/sample_agent/builder?tmp=true&file_path=tsunami_vb_scan.yaml"
         status: 200
         headers: [
           { name: "Content-Type" value: "application/x-yaml" }
         ]
-        body_content: "name: tsunami_security_scan_vb\nmodel: gemini-2.5-flash\ninstruction: Security verification scan\n"
+        body_content: "name: \"sample_agent\"\nmodel: gemini-2.5-flash\ninstruction: Tsunami security verification scan for visual builder {{ T_UTL_CURRENT_TIMESTAMP_MS }}\n"
       }
     ]
   }
@@ -810,7 +792,7 @@ tests: {
         body_content: "[\"sample_agent\"]"
       },
       {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder/save?tmp=true"
+        uri: "/dev/apps/sample_agent/builder/save?tmp=true"
         status: 200
         headers: [
           { name: "Content-Type" value: "application/json" }
@@ -818,70 +800,12 @@ tests: {
         body_content: "true"
       },
       {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder/save"
-        status: 200
-        headers: [
-          { name: "Content-Type" value: "application/json" }
-        ]
-        body_content: "true"
-      },
-      {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder"
+        uri: "/dev/apps/sample_agent/builder?tmp=true&file_path=tsunami_vb_scan.yaml"
         status: 200
         headers: [
           { name: "Content-Type" value: "application/x-yaml" }
         ]
-        body_content: "name: tsunami_security_scan_vb\nmodel: gemini-2.5-flash\ninstruction: Security verification scan\n"
-      }
-    ]
-  }
-}
-
-tests: {
-  name: "whenStageSucceedsButCommitFails_returnsFalse"
-  expect_vulnerability: false
-
-  mock_http_server: {
-    mock_responses: [
-      {
-        uri: "/list-apps"
-        status: 200
-        headers: [
-          { name: "Content-Type" value: "application/json" }
-        ]
-        body_content: "[\"sample_agent\"]"
-      },
-      {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder/save?tmp=true"
-        status: 200
-        headers: [
-          { name: "Content-Type" value: "application/json" }
-        ]
-        body_content: "true"
-      },
-      {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder/save"
-        status: 200
-        headers: [
-          { name: "Content-Type" value: "application/json" }
-        ]
-        body_content: "false"
-      },
-      {
-        uri: "/builder/save"
-        status: 404
-        headers: [
-          { name: "Content-Type" value: "application/json" }
-        ]
-        body_content: "{\"detail\":\"Not Found\"}"
-      },
-      {
-        uri: "/dev/apps/tsunami_security_scan_vb/builder"
-        status: 200
-        headers: [
-          { name: "Content-Type" value: "application/x-yaml" }
-        ]
-        body_content: "name: tsunami_security_scan_vb\nmodel: gemini-2.5-flash\ninstruction: Security verification scan\n"
+        body_content: "name: \"sample_agent\"\nmodel: gemini-2.5-flash\ninstruction: Tsunami security verification scan for visual builder {{ T_UTL_CURRENT_TIMESTAMP_MS }}\n"
       }
     ]
   }

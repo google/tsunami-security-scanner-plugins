@@ -9,7 +9,7 @@ info: {
   type: VULN_DETECTION
   name: "GoogleAdkWebVisualBuilder_ExposedUI"
   author: "Tsunami Team (tsunami-dev@google.com)"
-  version: "1.0"
+  version: "1.1"
 }
 
 finding: {
@@ -40,7 +40,13 @@ config: {}
 # ACTIONS #
 ###########
 
-# Fingerprints Google ADK Web/API server by verifying `/list-apps` returns a top-level JSON array.
+# Fingerprints Google ADK Web/API server by verifying `/list-apps` returns a
+# top-level JSON array, and extracts the first top-level agent it already serves
+# (skipping dot-nested `NestedAgentLoader` entries while supporting hyphenated
+# and digit-leading Cloud Run agent names). Container deployments (for example
+# `adk deploy cloud_run`) usually only allow writes inside the deployed agent
+# directory, so the probe writes under an existing agent instead of creating a
+# new top-level agent.
 actions: {
   name: "prefilter_list_apps"
   action_phase: ACTION_PHASE_FINGERPRINT
@@ -64,6 +70,11 @@ actions: {
             from_body: {}
             regexp: "(?s)^\\s*(\\[.*\\])\\s*$"
             variable_name: "list_apps_json"
+          },
+          {
+            from_body: {}
+            regexp: "^\\s*\\[(?:\\s*\"[^\"]*\"\\s*,)*?\\s*\"([A-Za-z0-9_][A-Za-z0-9_-]*)\""
+            variable_name: "app_name"
           }
         ]
       }
@@ -71,15 +82,18 @@ actions: {
   }
 }
 
-# Stages a benign YAML agent configuration with `?tmp=true`, required by ADK 1.7.0-1.26.x
-# before the non-tmp commit call and accepted identically by ADK 1.27.3-2.14.1.
+# Stages a benign non-`root_agent.yaml` probe configuration (`tsunami_vb_scan.yaml`)
+# with `?tmp=true` on ADK 2.x (`/dev/apps/{app}/builder/save`) or ADK 1.x
+# (`/builder/save`). `?tmp=true` staging (`agents_dir/<app>/tmp/<app>/`) applies
+# to ADK 1.16.0+ and 2.0.0-2.14.1, while the distinct filename avoids modifying
+# the live served agent on ADK 1.8.0-1.15.1 and avoids cross-detector races.
 actions: {
   name: "stage_builder_yaml_tmp"
   action_phase: ACTION_PHASE_DETECTION
   cleanup_actions: ["cleanup_builder_tmp"]
   http_request: {
     method: POST
-    uri: "/dev/apps/{{ agent_name }}/builder/save?tmp=true"
+    uri: "/dev/apps/{{ app_name }}/builder/save?tmp=true"
     uri: "/builder/save?tmp=true"
     headers: [
       { name: "Content-Type" value: "multipart/form-data; boundary=------------------------8f3e40e3fbcac640" }
@@ -89,11 +103,11 @@ actions: {
     }
     data:
       "--------------------------8f3e40e3fbcac640\r\n"
-      "Content-Disposition: form-data; name=\"files\"; filename=\"{{ agent_name }}/root_agent.yaml\"\r\n"
+      "Content-Disposition: form-data; name=\"files\"; filename=\"{{ app_name }}/tsunami_vb_scan.yaml\"\r\n"
       "Content-Type: application/x-yaml\r\n\r\n"
-      "name: {{ agent_name }}\n"
+      "name: \"{{ app_name }}\"\n"
       "model: gemini-2.5-flash\n"
-      "instruction: Security verification scan\n\r\n"
+      "instruction: {{ marker }}\n\r\n"
       "--------------------------8f3e40e3fbcac640--\r\n"
     response: {
       http_status: 200
@@ -115,29 +129,42 @@ actions: {
   }
 }
 
-# Commits the staged YAML agent configuration on ADK 2.x (`/dev/apps/{app}/builder/save`)
-# or ADK 1.x (`/builder/save`), verifying an exact bare JSON `true` response body.
+# Reads the staged probe configuration back via `file_path` on ADK 2.x
+# (`/dev/apps/{app}/builder`) or ADK 1.x (`/builder/app/{app}`).
 actions: {
-  name: "commit_builder_yaml"
+  name: "verify_staged_config"
   action_phase: ACTION_PHASE_DETECTION
   http_request: {
-    method: POST
-    uri: "/dev/apps/{{ agent_name }}/builder/save"
-    uri: "/builder/save"
-    headers: [
-      { name: "Content-Type" value: "multipart/form-data; boundary=------------------------8f3e40e3fbcac640" }
-    ]
+    method: GET
+    uri: "/dev/apps/{{ app_name }}/builder?tmp=true&file_path=tsunami_vb_scan.yaml"
+    uri: "/builder/app/{{ app_name }}?tmp=true&file_path=tsunami_vb_scan.yaml"
     client_options: {
       disable_follow_redirects: true
     }
-    data:
-      "--------------------------8f3e40e3fbcac640\r\n"
-      "Content-Disposition: form-data; name=\"files\"; filename=\"{{ agent_name }}/root_agent.yaml\"\r\n"
-      "Content-Type: application/x-yaml\r\n\r\n"
-      "name: {{ agent_name }}\n"
-      "model: gemini-2.5-flash\n"
-      "instruction: Security verification scan\n\r\n"
-      "--------------------------8f3e40e3fbcac640--\r\n"
+    response: {
+      http_status: 200
+      expect_all: {
+        conditions: [
+          { body: {} contains: "instruction: {{ marker }}" }
+        ]
+      }
+    }
+  }
+}
+
+# Cleans up staged builder state on ADK 2.x (`/dev/apps/{app}/builder/cancel`)
+# or ADK 1.x (`/builder/app/{app}/cancel`). Hardened releases delete the staging
+# directory, while early 1.16.x releases reset it to a copy of the served agent.
+actions: {
+  name: "cleanup_builder_tmp"
+  action_phase: ACTION_PHASE_DETECTION
+  http_request: {
+    method: POST
+    uri: "/dev/apps/{{ app_name }}/builder/cancel"
+    uri: "/builder/app/{{ app_name }}/cancel"
+    client_options: {
+      disable_follow_redirects: true
+    }
     response: {
       http_status: 200
       expect_all: {
@@ -150,67 +177,10 @@ actions: {
           {
             from_body: {}
             regexp: "^\\s*(true)\\s*$"
-            variable_name: "save_ok"
+            variable_name: "cleanup_ok"
           }
         ]
       }
-    }
-  }
-}
-
-# Confirms stateful agent creation via builder readback first (ADK 2.x `/dev/apps/{app}/builder`
-# and ADK 1.x `/builder/app/{app}`), falling back to `/list-apps` for older 1.x releases.
-actions: {
-  name: "verify_agent_created"
-  action_phase: ACTION_PHASE_DETECTION
-  http_request: {
-    method: GET
-    uri: "/dev/apps/{{ agent_name }}/builder"
-    uri: "/builder/app/{{ agent_name }}"
-    uri: "/list-apps"
-    uri: "/list-apps?relative_path=./"
-    client_options: {
-      disable_follow_redirects: true
-    }
-    response: {
-      http_status: 200
-      extract_all: {
-        patterns: [
-          {
-            from_header: { name: "Content-Type" }
-            regexp: "(application/x-yaml|application/json)"
-            variable_name: "verify_content_type"
-          },
-          {
-            from_body: {}
-            regexp: "(?s)(^name:\\s*{{ agent_name }}\\b|^\\s*\\[.*\\]\\s*$)"
-            variable_name: "verify_response_format"
-          },
-          {
-            from_body: {}
-            regexp: "(^name:\\s*{{ agent_name }}\\b|\"{{ agent_name }}\")"
-            variable_name: "verify_agent_present"
-          }
-        ]
-      }
-    }
-  }
-}
-
-# Cancels staged builder temporary state on ADK 2.x (`/dev/apps/{app}/builder/cancel`)
-# or ADK 1.x (`/builder/app/{app}/cancel`).
-actions: {
-  name: "cleanup_builder_tmp"
-  action_phase: ACTION_PHASE_DETECTION
-  http_request: {
-    method: POST
-    uri: "/dev/apps/{{ agent_name }}/builder/cancel"
-    uri: "/builder/app/{{ agent_name }}/cancel"
-    client_options: {
-      disable_follow_redirects: true
-    }
-    response: {
-      http_status: 200
     }
   }
 }
@@ -221,13 +191,12 @@ actions: {
 
 workflows: {
   variables: [
-    { name: "agent_name" value: "tsunami_security_scan_vb" }
+    { name: "marker" value: "Tsunami security verification scan for visual builder {{ T_UTL_CURRENT_TIMESTAMP_MS }}" }
   ]
 
   actions: [
     "prefilter_list_apps",
     "stage_builder_yaml_tmp",
-    "commit_builder_yaml",
-    "verify_agent_created"
+    "verify_staged_config"
   ]
 }
