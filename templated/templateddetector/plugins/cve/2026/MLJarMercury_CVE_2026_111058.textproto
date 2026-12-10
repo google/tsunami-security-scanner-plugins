@@ -1,0 +1,103 @@
+# proto-file: proto/templated_plugin.proto
+# proto-message: TemplatedPlugin
+
+###############
+# PLUGIN INFO #
+###############
+
+info: {
+  type: VULN_DETECTION
+  name: "MLJarMercury_CVE_2026_111058"
+  author: "mahajansanjay"
+  version: "1.0"
+}
+
+finding: {
+  main_id: {
+    publisher: "GOOGLE"
+    value: "CVE-2026-111058"
+  }
+  severity: CRITICAL
+  title: "mljar Mercury Unauthenticated Remote Code Execution via Jupyter Kernel API (CVE-2026-111058)"
+  description: "mljar Mercury versions prior to 3.2.6 contain an unauthenticated remote code execution vulnerability due to missing authentication and validation controls on the Jupyter kernel API endpoint (/api/kernels). Unauthenticated remote attackers can spawn Jupyter kernels and interact with them over WebSockets to execute arbitrary code with the permissions of the application."
+  recommendation: "Upgrade mljar Mercury to version 3.2.6 or later."
+  related_id: {
+    publisher: "CVE"
+    value: "CVE-2026-111058"
+  }
+}
+
+config: {}
+
+###########
+# ACTIONS #
+###########
+
+actions: {
+  name: "fingerprint_mercury"
+  http_request: {
+    method: GET
+    uri: "/"
+    response: {
+      http_status: 200
+      expect_any: {
+        conditions: [
+          { body: {} contains: "Mercury" },
+          { body: {} contains: "mercury" },
+          { header: { name: "Content-Type" } contains: "text/html" }
+        ]
+      }
+    }
+  }
+}
+
+actions: {
+  name: "trigger_kernel_creation"
+  http_request: {
+    method: POST
+    uri: "/api/kernels"
+    headers: [
+      { name: "Content-Type" value: "application/json" }
+    ]
+    data: "{\"name\": \"python3\"}"
+    response: {
+      http_status: 201
+      extract_all {
+        patterns {
+          variable_name: "kernel_id"
+          regexp: "\"id\"\\s*:\\s*\"([^\"]+)\""
+          from_body {}
+        }
+      }
+      expect_any: {
+        conditions: [
+          { body: {} contains: "\"id\"" },
+          { body: {} contains: "\"name\": \"python3\"" }
+        ]
+      }
+    }
+  }
+}
+
+actions: {
+  name: "delete_kernel"
+  http_request: {
+    method: DELETE
+    uri: "/api/kernels/{{ kernel_id }}"
+    response: {
+      http_status: 204
+    }
+  }
+}
+
+#############
+# WORKFLOWS #
+#############
+
+workflows: {
+  actions: [
+    "fingerprint_mercury",
+    "trigger_kernel_creation",
+    "delete_kernel"
+  ]
+}
