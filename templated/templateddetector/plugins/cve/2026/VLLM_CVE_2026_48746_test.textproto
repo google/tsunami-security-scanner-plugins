@@ -1,0 +1,164 @@
+# proto-file: proto/templated_plugin_tests.proto
+# proto-message: TemplatedPluginTests
+
+config: {
+  tested_plugin: "VLLM_CVE_2026_48746"
+}
+
+# -------------------------------------------------------------
+# Positive Test: Vulnerable vLLM (< 0.22.0) bypasses auth on
+# Host header trailing slash while enforcing auth normally
+# -------------------------------------------------------------
+tests: {
+  name: "whenVulnerable_returnsTrue"
+  expect_vulnerability: true
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/v1/models"
+        status: 200
+        condition: {
+          request_type: GET
+          headers: [
+            { name: "Host" value: "localhost:{{ T_NS_PORT }}/" }
+          ]
+        }
+        body_content: "{\"object\":\"list\",\"data\":[{\"id\":\"vllm-lab-model\",\"object\":\"model\",\"created\":1796649499,\"owned_by\":\"vllm\",\"root\":\"facebook/opt-125m\",\"parent\":null,\"max_model_len\":512}]}"
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+      },
+      {
+        uri: "/v1/models"
+        status: 401
+        condition: {
+          request_type: GET
+        }
+        body_content: "{\"error\":\"Unauthorized\"}"
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+      }
+    ]
+  }
+}
+
+# -------------------------------------------------------------
+# Negative Test: Patched vLLM (>= 0.22.0) rejects both normal
+# and Host-modified unauthenticated requests with HTTP 401
+# -------------------------------------------------------------
+tests: {
+  name: "whenPatched_returnsFalse"
+  expect_vulnerability: false
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/v1/models"
+        status: 401
+        condition: {
+          request_type: GET
+          headers: [
+            { name: "Host" value: "localhost:{{ T_NS_PORT }}/" }
+          ]
+        }
+        body_content: "{\"error\":\"Unauthorized\"}"
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+      },
+      {
+        uri: "/v1/models"
+        status: 401
+        condition: {
+          request_type: GET
+        }
+        body_content: "{\"error\":\"Unauthorized\"}"
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+      }
+    ]
+  }
+}
+
+# -------------------------------------------------------------
+# Negative Test: vLLM running without --api-key (auth disabled)
+# -------------------------------------------------------------
+tests: {
+  name: "whenAuthDisabled_returnsFalse"
+  expect_vulnerability: false
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/v1/models"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        body_content: "{\"object\":\"list\",\"data\":[{\"id\":\"vllm-lab-model\",\"object\":\"model\",\"created\":1796649499,\"owned_by\":\"vllm\",\"root\":\"facebook/opt-125m\",\"parent\":null,\"max_model_len\":512}]}"
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+      }
+    ]
+  }
+}
+
+# -------------------------------------------------------------
+# Negative Test: Non-vLLM OpenAI-compatible server
+# -------------------------------------------------------------
+tests: {
+  name: "whenNonVllmOpenAiServer_returnsFalse"
+  expect_vulnerability: false
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/v1/models"
+        status: 200
+        condition: {
+          request_type: GET
+          headers: [
+            { name: "Host" value: "localhost:{{ T_NS_PORT }}/" }
+          ]
+        }
+        body_content: "{\"object\":\"list\",\"data\":[{\"id\":\"gpt-4\",\"object\":\"model\",\"owned_by\":\"openai\"}]}"
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+      },
+      {
+        uri: "/v1/models"
+        status: 401
+        condition: {
+          request_type: GET
+        }
+        body_content: "{\"error\":\"Unauthorized\"}"
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+      }
+    ]
+  }
+}
+
+# -------------------------------------------------------------
+# Negative Test: Target is not vLLM
+# -------------------------------------------------------------
+tests: {
+  name: "whenNotVllm_returnsFalse"
+  expect_vulnerability: false
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "TSUNAMI_MAGIC_ANY_URI"
+        status: 404
+        body_content: "Not Found"
+      }
+    ]
+  }
+}
