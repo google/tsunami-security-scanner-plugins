@@ -1,0 +1,149 @@
+# proto-file: proto/templated_plugin_tests.proto
+# proto-message: TemplatedPluginTests
+
+config: {
+  tested_plugin: "Rucio_CVE_2026_100397"
+}
+
+tests: {
+  name: "whenVulnerable_returnsTrue"
+  expect_vulnerability: true
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/ping"
+        status: 200
+        condition: {
+          request_type: GET
+          headers: [
+            { name: "Accept" value: "application/json" }
+          ]
+        }
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+        body_content: "{\"version\": \"38.6.0\"}"
+      },
+      {
+        uri: "/auth/ssh_challenge_token"
+        status: 200
+        condition: {
+          request_type: GET
+          headers: [
+            { name: "X-Rucio-Account" value: "root" },
+            { name: "Accept" value: "application/octet-stream" }
+          ]
+        }
+        headers: [
+          { name: "X-Rucio-SSH-Challenge-Token" value: "challenge-root-testtoken123456" }
+        ]
+        body_content: ""
+      },
+      {
+        uri: "/auth/validate"
+        status: 200
+        condition: {
+          request_type: GET
+          headers: [
+            { name: "X-Rucio-Auth-Token" value: "challenge-root-testtoken123456" },
+            { name: "Accept" value: "application/octet-stream" }
+          ]
+        }
+        body_content: "{'account': InternalAccount('root', vo='def'), 'lifetime': datetime.datetime(2026, 12, 11, 5, 10, 22), 'identity': 'root', 'authz_scope': '*'}"
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenNotVulnerable_returnsFalse"
+  expect_vulnerability: false
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/ping"
+        status: 200
+        condition: {
+          request_type: GET
+          headers: [
+            { name: "Accept" value: "application/json" }
+          ]
+        }
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+        body_content: "{\"version\": \"38.6.1\"}"
+      },
+      {
+        uri: "/auth/ssh_challenge_token"
+        status: 200
+        condition: {
+          request_type: GET
+          headers: [
+            { name: "X-Rucio-Account" value: "root" },
+            { name: "Accept" value: "application/octet-stream" }
+          ]
+        }
+        headers: [
+          { name: "X-Rucio-SSH-Challenge-Token" value: "challenge-root-testtoken123456" }
+        ]
+        body_content: ""
+      },
+      {
+        uri: "/auth/validate"
+        status: 401
+        condition: {
+          request_type: GET
+          headers: [
+            { name: "X-Rucio-Auth-Token" value: "challenge-root-testtoken123456" },
+            { name: "Accept" value: "application/octet-stream" }
+          ]
+        }
+        body_content: "CannotAuthenticate: Challenge tokens cannot be used for authentication"
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenChallengeTokenUnavailable_returnsFalse"
+  expect_vulnerability: false
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/ping"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        body_content: "{\"version\": \"38.6.0\"}"
+      },
+      {
+        uri: "/auth/ssh_challenge_token"
+        status: 401
+        condition: {
+          request_type: GET
+        }
+        body_content: "CannotAuthenticate"
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenNotRucio_returnsFalse"
+  expect_vulnerability: false
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "TSUNAMI_MAGIC_ANY_URI"
+        status: 404
+        body_content: "Not Found"
+      }
+    ]
+  }
+}
