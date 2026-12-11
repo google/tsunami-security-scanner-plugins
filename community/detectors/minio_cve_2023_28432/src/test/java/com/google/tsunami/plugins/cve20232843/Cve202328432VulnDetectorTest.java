@@ -132,8 +132,7 @@ public final class Cve202328432VulnDetectorTest {
         detector.detect(TargetInfo.getDefaultInstance(), ImmutableList.of(minIONetworkService));
 
     assertThat(detectionReports.getDetectionReportsList())
-        .containsExactly(
-            buildExpectedDetectionReport(minIONetworkService, false, true, vulnerableResponseKey));
+        .containsExactly(buildExpectedDetectionReport(minIONetworkService, false, true, 200));
   }
 
   @Test
@@ -158,9 +157,7 @@ public final class Cve202328432VulnDetectorTest {
         detector.detect(TargetInfo.getDefaultInstance(), ImmutableList.of(minIONetworkService));
 
     assertThat(detectionReports.getDetectionReportsList())
-        .containsExactly(
-            buildExpectedDetectionReport(
-                minIONetworkService, false, true, vulnerableResponsePassword));
+        .containsExactly(buildExpectedDetectionReport(minIONetworkService, false, true, 200));
   }
 
   @Test
@@ -181,8 +178,7 @@ public final class Cve202328432VulnDetectorTest {
         detector.detect(TargetInfo.getDefaultInstance(), ImmutableList.of(minIONetworkService));
 
     assertThat(detectionReports.getDetectionReportsList())
-        .containsExactly(
-            buildExpectedDetectionReport(minIONetworkService, true, true, saveResponse));
+        .containsExactly(buildExpectedDetectionReport(minIONetworkService, true, true, 200));
   }
 
   @Test
@@ -221,8 +217,7 @@ public final class Cve202328432VulnDetectorTest {
         detector.detect(TargetInfo.getDefaultInstance(), ImmutableList.of(minIONetworkService));
 
     assertThat(detectionReports.getDetectionReportsList())
-        .containsExactly(
-            buildExpectedDetectionReport(minIONetworkService, true, true, blockedNotifyResponse));
+        .containsExactly(buildExpectedDetectionReport(minIONetworkService, true, true, 403));
   }
 
   @Test
@@ -241,7 +236,7 @@ public final class Cve202328432VulnDetectorTest {
       NetworkService minIOService,
       Boolean usesDefaultPassword,
       Boolean authenticationSuccessful,
-      String content) {
+      int verifyStatusCode) {
     String vulnerabilityDetail = "MinIO instances are vulnerable for the following reason(s):";
     if (usesDefaultPassword) {
       vulnerabilityDetail =
@@ -251,7 +246,11 @@ public final class Cve202328432VulnDetectorTest {
       vulnerabilityDetail =
           vulnerabilityDetail.concat(" Leaked credentials enabled authentication bypass.");
     }
-    vulnerabilityDetail = vulnerabilityDetail.concat(" Endpoint Response: " + content);
+    vulnerabilityDetail =
+        vulnerabilityDetail.concat(
+            String.format(
+                " Verify endpoint: %sminio/bootstrap/v1/verify (HTTP %d; response body omitted).",
+                mockMinIOWebService.url("/"), verifyStatusCode));
 
     return DetectionReport.newBuilder()
         .setTargetInfo(TargetInfo.getDefaultInstance())

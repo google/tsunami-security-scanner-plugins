@@ -52,7 +52,6 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Optional;
 import javax.inject.Inject;
 import okhttp3.MediaType;
 import okhttp3.MultipartBody;
@@ -179,7 +178,6 @@ public final class Cve202351449VulnDetector implements VulnDetector {
         return DetectionResult.builder()
             .setIsVulnerable(true)
             .setNetworkService(networkService)
-            .setFetchedFileContent(body)
             .build();
       }
 
@@ -203,10 +201,16 @@ public final class Cve202351449VulnDetector implements VulnDetector {
             this.getAdvisories().get(0).toBuilder()
                 .addAdditionalDetails(
                     AdditionalDetail.newBuilder()
-                        .setDescription("Contents of /etc/passwd")
+                        .setDescription("Path traversal verification")
                         .setTextData(
                             TextData.newBuilder()
-                                .setText(detectionResult.fetchedFileContent().get()))))
+                                .setText(
+                                    String.format(
+                                        "Confirmed unauthenticated read of /etc/passwd via %s%s"
+                                            + " (HTTP 200; file contents omitted).",
+                                        NetworkServiceUtils.buildWebApplicationRootUrl(
+                                            detectionResult.networkService()),
+                                        GET_FILE_PATH)))))
         .build();
   }
 
@@ -233,8 +237,6 @@ public final class Cve202351449VulnDetector implements VulnDetector {
 
     abstract NetworkService networkService();
 
-    abstract Optional<String> fetchedFileContent();
-
     static Builder builder() {
       return new AutoValue_Cve202351449VulnDetector_DetectionResult.Builder();
     }
@@ -248,8 +250,6 @@ public final class Cve202351449VulnDetector implements VulnDetector {
       abstract Builder setIsVulnerable(boolean value);
 
       abstract Builder setNetworkService(NetworkService value);
-
-      abstract Builder setFetchedFileContent(String value);
 
       abstract DetectionResult build();
     }

@@ -108,10 +108,14 @@ public class Cve202351449VulnDetectorTest {
                     detector.getAdvisories().get(0).toBuilder()
                         .addAdditionalDetails(
                             AdditionalDetail.newBuilder()
-                                .setDescription("Contents of /etc/passwd")
+                                .setDescription("Path traversal verification")
                                 .setTextData(
                                     TextData.newBuilder()
-                                        .setText(Cve202351449VulnDetector.DETECTION_STRING))))
+                                        .setText(
+                                            String.format(
+                                                "Confirmed unauthenticated read of /etc/passwd via"
+                                                    + " %sfile= (HTTP 200; file contents omitted).",
+                                                mockWebServer.url("/"))))))
                 .build());
   }
 
