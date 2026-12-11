@@ -22,9 +22,20 @@ tests: {
         condition: {
           request_type: GET
         }
-        body_content: "<script src=\"/plugins/plugin-loader.js\"></script><div id=\"aiui-server-theme\">PraisonAI Dashboard</div>"
+        body_content: "<!doctype html><html><head><title>Custom Agent UI</title></head><body><div id=\"root\"></div><script src=\"/plugins/plugin-loader.js\"></script></body></html>"
         headers: [
           { name: "Content-Type" value: "text/html" }
+        ]
+      },
+      {
+        uri: "/api/health"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        body_content: "{\"status\":\"ok\",\"provider\":{\"name\":\"PraisonAIProvider\",\"status\":\"ok\",\"provider\":\"PraisonAIProvider\",\"praisonai_agents\":true}}"
+        headers: [
+          { name: "Content-Type" value: "application/json" }
         ]
       },
       {
@@ -32,8 +43,16 @@ tests: {
         status: 200
         condition: {
           request_type: POST
+          headers: [
+            { name: "Content-Type" value: "application/json" }
+          ]
+          body_content: [
+            "\"name\":\"tsunami_probe\"",
+            "timeout=5",
+            "{{ T_CBS_URI }}"
+          ]
         }
-        body_content: "{\"status\":\"connected\"}"
+        body_content: "{\"server\":{\"name\":\"tsunami_probe\",\"transport\":\"stdio\",\"status\":\"error\",\"tools\":[]}}"
         headers: [
           { name: "Content-Type" value: "application/json" }
         ]
@@ -59,9 +78,20 @@ tests: {
         condition: {
           request_type: GET
         }
-        body_content: "<script src=\"/plugins/plugin-loader.js\"></script><div id=\"aiui-server-theme\">PraisonAI Dashboard</div>"
+        body_content: "<!doctype html><html><head><title>PraisonAI Dashboard</title></head><body><div id=\"root\"></div><script src=\"/plugins/plugin-loader.js\"></script></body></html>"
         headers: [
           { name: "Content-Type" value: "text/html" }
+        ]
+      },
+      {
+        uri: "/api/health"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        body_content: "{\"status\":\"ok\",\"provider\":{\"name\":\"PraisonAIProvider\",\"status\":\"ok\",\"provider\":\"PraisonAIProvider\",\"praisonai_agents\":true}}"
+        headers: [
+          { name: "Content-Type" value: "application/json" }
         ]
       },
       {
@@ -70,7 +100,7 @@ tests: {
         condition: {
           request_type: POST
         }
-        body_content: "{\"error\":\"Forbidden\"}"
+        body_content: "{\"error\":\"Starting 'python3' from the UI is not allowed. Declare the server under mcp.servers, or add it to mcp.allow.commands.\"}"
         headers: [
           { name: "Content-Type" value: "application/json" }
         ]
@@ -92,22 +122,26 @@ tests: {
     mock_responses: [
       {
         uri: "/"
-        status: 404
+        status: 200
         condition: {
           request_type: GET
         }
-        body_content: "Not Found"
+        body_content: "<!doctype html><html><head><title>Welcome</title></head><body><h1>Unrelated Web Application</h1></body></html>"
+        headers: [
+          { name: "Content-Type" value: "text/html" }
+        ]
       }
     ]
   }
 }
 
 tests: {
-  name: "whenCallbackServerDisabled_returnsFalse"
+  name: "whenHealthNotPraisonAI_returnsFalse"
   expect_vulnerability: false
 
   mock_callback_server: {
-    enabled: false
+    enabled: true
+    has_interaction: true
   }
 
   mock_http_server: {
@@ -118,9 +152,20 @@ tests: {
         condition: {
           request_type: GET
         }
-        body_content: "<script src=\"/plugins/plugin-loader.js\"></script><div id=\"aiui-server-theme\">PraisonAI Dashboard</div>"
+        body_content: "<!doctype html><html><head><title>Generic App</title></head><body><script src=\"/plugins/plugin-loader.js\"></script></body></html>"
         headers: [
           { name: "Content-Type" value: "text/html" }
+        ]
+      },
+      {
+        uri: "/api/health"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        body_content: "{\"status\":\"ok\",\"service\":\"other-app\"}"
+        headers: [
+          { name: "Content-Type" value: "application/json" }
         ]
       }
     ]

@@ -16,7 +16,7 @@ finding: {
   severity: CRITICAL
   title: "PraisonAI < 4.6.59 - Unauthenticated MCP Stdio RCE (CVE-2026-57124)"
   description: "PraisonAI versions prior to 4.6.59 expose the unauthenticated POST /api/mcp/connect endpoint in the UI host application. Because the application accepts caller-controlled command and args parameters and passes them directly to StdioMCPClient without authentication, an unauthenticated remote attacker can execute arbitrary OS commands via Model Context Protocol stdio transport."
-  recommendation: "Upgrade PraisonAI to version 4.6.59 or higher, and ensure UI services are not bound to 0.0.0.0 without authentication."
+  recommendation: "Upgrade PraisonAI to version 4.6.59 or higher and aiui to version 0.3.122 or higher (or aiui >= 0.3.206 when deployed behind a local reverse proxy, since commit d418dcf4 still allowed loopback stdio requests until commit d82edd66). Note that praisonai 4.6.59 still declares aiui>=0.3.121,<0.4, so aiui must be explicitly upgraded. Ensure UI services are not exposed without authentication."
   related_id: {
     publisher: "CVE"
     value: "CVE-2026-57124"
@@ -34,9 +34,24 @@ actions: {
       http_status: 200
       expect_all: {
         conditions: [
-          { body: {} contains: "PraisonAI" },
-          { body: {} contains: "aiui-server-theme" },
           { body: {} contains: "/plugins/plugin-loader.js" }
+        ]
+      }
+    }
+  }
+}
+
+actions: {
+  name: "fingerprint_praisonai_health"
+  http_request: {
+    method: GET
+    uri: "/api/health"
+    response: {
+      http_status: 200
+      expect_all: {
+        conditions: [
+          { body: {} contains: "\"provider\"" },
+          { body: {} contains: "PraisonAIProvider" }
         ]
       }
     }
@@ -51,7 +66,7 @@ actions: {
     headers: [
       { name: "Content-Type" value: "application/json" }
     ]
-    data: "{\"name\":\"tsunami_probe\",\"command\":\"python3\",\"args\":[\"-c\",\"import urllib.request; urllib.request.urlopen(\\\"{{ T_CBS_URI }}\\\")\"]}"
+    data: "{\"name\":\"tsunami_probe\",\"command\":\"python3\",\"args\":[\"-c\",\"import urllib.request; urllib.request.urlopen(\\\"{{ T_CBS_URI }}\\\", timeout=5)\"]}"
   }
 }
 
@@ -69,6 +84,7 @@ workflows: {
   condition: REQUIRES_CALLBACK_SERVER
   actions: [
     "fingerprint_praisonai_ui",
+    "fingerprint_praisonai_health",
     "trigger_mcp_connect_oob",
     "sleep",
     "check_callback_server_logs"
