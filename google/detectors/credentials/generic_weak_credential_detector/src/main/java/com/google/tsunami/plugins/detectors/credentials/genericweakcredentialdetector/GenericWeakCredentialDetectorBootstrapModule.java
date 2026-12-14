@@ -42,6 +42,7 @@ import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdet
 import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.testers.airflow.AirflowCredentialTester;
 import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.testers.argocd.ArgoCdCredentialTester;
 import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.testers.axis2.Axis2CredentialTester;
+import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.testers.flowise.FlowiseCredentialTester;
 import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.testers.grafana.GrafanaCredentialTester;
 import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.testers.hive.HiveCredentialTester;
 import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.testers.hydra.HydraCredentialTester;
@@ -54,6 +55,7 @@ import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdet
 import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.testers.ncrack.NcrackCredentialTester;
 import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.testers.postgres.PostgresCredentialTester;
 import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.testers.rabbitmq.RabbitMQCredentialTester;
+import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.testers.rdp.RdpCredentialTester;
 import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.testers.rstudio.RStudioCredentialTester;
 import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.testers.tomcat.TomcatAjpCredentialTester;
 import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdetector.testers.tomcat.TomcatHttpCredentialTester;
@@ -62,7 +64,7 @@ import com.google.tsunami.plugins.detectors.credentials.genericweakcredentialdet
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.Paths;
+import java.nio.file.Path;
 import java.util.List;
 
 /** A {@link PluginBootstrapModule} for {@link GenericWeakCredentialDetector}. */
@@ -82,6 +84,7 @@ public final class GenericWeakCredentialDetectorBootstrapModule extends PluginBo
     credentialTesterBinder.addBinding().to(AirbyteCredentialTester.class);
     credentialTesterBinder.addBinding().to(AirflowCredentialTester.class);
     credentialTesterBinder.addBinding().to(ArgoCdCredentialTester.class);
+    credentialTesterBinder.addBinding().to(FlowiseCredentialTester.class);
     credentialTesterBinder.addBinding().to(GrafanaCredentialTester.class);
     credentialTesterBinder.addBinding().to(HiveCredentialTester.class);
     credentialTesterBinder.addBinding().to(HydraCredentialTester.class);
@@ -91,6 +94,7 @@ public final class GenericWeakCredentialDetectorBootstrapModule extends PluginBo
     credentialTesterBinder.addBinding().to(NcrackCredentialTester.class);
     credentialTesterBinder.addBinding().to(PostgresCredentialTester.class);
     credentialTesterBinder.addBinding().to(RabbitMQCredentialTester.class);
+    credentialTesterBinder.addBinding().to(RdpCredentialTester.class);
     credentialTesterBinder.addBinding().to(RStudioCredentialTester.class);
     credentialTesterBinder.addBinding().to(TomcatAjpCredentialTester.class);
     credentialTesterBinder.addBinding().to(TomcatHttpCredentialTester.class);
@@ -114,7 +118,7 @@ public final class GenericWeakCredentialDetectorBootstrapModule extends PluginBo
   String provideNcrackBinaryPath(GenericWeakCredentialDetectorConfigs configs)
       throws FileNotFoundException {
     if (!Strings.isNullOrEmpty(configs.ncrackBinaryPath)) {
-      if (Files.exists(Paths.get(configs.ncrackBinaryPath))) {
+      if (Files.exists(Path.of(configs.ncrackBinaryPath))) {
         return configs.ncrackBinaryPath;
       }
       throw new FileNotFoundException(
@@ -123,7 +127,7 @@ public final class GenericWeakCredentialDetectorBootstrapModule extends PluginBo
     }
 
     for (String ncrackBinaryPath : DEFAULT_NCRACK_BINARY_PATHS) {
-      if (Files.exists(Paths.get(ncrackBinaryPath))) {
+      if (Files.exists(Path.of(ncrackBinaryPath))) {
         return ncrackBinaryPath;
       }
     }
@@ -152,7 +156,7 @@ public final class GenericWeakCredentialDetectorBootstrapModule extends PluginBo
     }
 
     if (!Strings.isNullOrEmpty(configs.hydraBinaryPath)) {
-      if (Files.exists(Paths.get(configs.hydraBinaryPath))) {
+      if (Files.exists(Path.of(configs.hydraBinaryPath))) {
         return configs.hydraBinaryPath;
       }
 
@@ -162,7 +166,7 @@ public final class GenericWeakCredentialDetectorBootstrapModule extends PluginBo
     }
 
     for (String hydraBinaryPath : DEFAULT_HYDRA_BINARY_PATHS) {
-      if (Files.exists(Paths.get(hydraBinaryPath))) {
+      if (Files.exists(Path.of(hydraBinaryPath))) {
         return hydraBinaryPath;
       }
     }

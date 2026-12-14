@@ -45,6 +45,7 @@ import com.google.inject.AbstractModule;
 import com.google.inject.Guice;
 import com.google.inject.Provides;
 import com.google.inject.assistedinject.FactoryModuleBuilder;
+import com.google.protobuf.ByteString;
 import com.google.tsunami.common.data.NetworkEndpointUtils;
 import com.google.tsunami.common.net.http.HttpClientModule;
 import com.google.tsunami.plugins.fingerprinters.web.WebServiceFingerprinterConfigs.WebServiceFingerprinterCliOptions;
@@ -53,9 +54,11 @@ import com.google.tsunami.plugins.fingerprinters.web.data.FingerprintData;
 import com.google.tsunami.plugins.fingerprinters.web.detection.VersionDetector;
 import com.google.tsunami.plugins.fingerprinters.web.proto.SoftwareIdentity;
 import com.google.tsunami.proto.CrawlConfig;
+import com.google.tsunami.proto.CrawlContentType;
 import com.google.tsunami.proto.CrawlResult;
 import com.google.tsunami.proto.CrawlTarget;
 import com.google.tsunami.proto.FingerprintingReport;
+import com.google.tsunami.proto.HttpHeader;
 import com.google.tsunami.proto.NetworkEndpoint;
 import com.google.tsunami.proto.NetworkService;
 import com.google.tsunami.proto.ServiceContext;
@@ -304,7 +307,7 @@ public final class WebServiceFingerprinterTest {
   }
 
   @Test
-  public void fingerprint_whenLimitContentSize_doNotRecordLargeCrawlResult() {
+  public void fingerprint_whenLimitContentSize_stripsLargeContentAndKeepsMetadata() {
     cliOptions.maxRecordingContentSize = 50L;
     fakeCrawler.setCrawlResults(ImmutableSet.of(SOFTWARE_3_CSS, SOFTWARE_3_ZIP));
     NetworkService networkService =
@@ -335,7 +338,70 @@ public final class WebServiceFingerprinterTest {
                 .getServiceContext()
                 .getWebServiceContext()
                 .getCrawlResultsList())
-        .doesNotContain(SOFTWARE_3_CSS);
+        .containsExactly(
+            SOFTWARE_3_CSS.toBuilder().clearContent().clearCrawlContentType().build());
+  }
+
+  @Test
+  public void fingerprint_whenUnidentifiedAppHasOversizedPage_keepsResponseCodeAndMetadata()
+      throws Exception {
+    cliOptions.maxRecordingContentSize = 10L;
+    startMockMcpWebServer(
+        new Dispatcher() {
+          @Override
+          public MockResponse dispatch(RecordedRequest request) {
+            return new MockResponse().setResponseCode(404);
+          }
+        });
+    try {
+      NetworkEndpoint endpoint =
+          forHostnameAndPort(mockWebServer.getHostName(), mockWebServer.getPort());
+      NetworkService networkService =
+          NetworkService.newBuilder().setNetworkEndpoint(endpoint).setServiceName("http").build();
+      CrawlResult largeRootPage =
+          CrawlResult.newBuilder()
+              .setCrawlTarget(CrawlTarget.newBuilder().setUrl(fakeUrl("/")).setHttpMethod("GET"))
+              .setCrawlDepth(0)
+              .setResponseCode(200)
+              .setContentType("text/html")
+              .setContent(ByteString.copyFromUtf8("0123456789"))
+              .setCrawlContentType(CrawlContentType.CONTENT_TYPE_RAW)
+              .addResponseHeaders(HttpHeader.newBuilder().setKey("Server").setValue("nginx"))
+              .build();
+      CrawlResult smallNotFoundPage =
+          CrawlResult.newBuilder()
+              .setCrawlTarget(
+                  CrawlTarget.newBuilder().setUrl(fakeUrl("/login?from=%2F")).setHttpMethod("GET"))
+              .setCrawlDepth(0)
+              .setResponseCode(404)
+              .setContentType("text/plain")
+              .setContent(ByteString.copyFromUtf8("not found"))
+              .setCrawlContentType(CrawlContentType.CONTENT_TYPE_RAW)
+              .build();
+      fakeCrawler.setCrawlResults(ImmutableSet.of(largeRootPage, smallNotFoundPage));
+
+      FingerprintingReport fingerprintingReport =
+          fingerprinter.fingerprint(TargetInfo.getDefaultInstance(), networkService);
+
+      assertThat(
+              fingerprintingReport
+                  .getNetworkServices(0)
+                  .getServiceContext()
+                  .getWebServiceContext()
+                  .getCrawlResultsList())
+          .containsExactly(
+              CrawlResult.newBuilder()
+                  .setCrawlTarget(
+                      CrawlTarget.newBuilder().setUrl(fakeUrl("/")).setHttpMethod("GET"))
+                  .setCrawlDepth(0)
+                  .setResponseCode(200)
+                  .setContentType("text/html")
+                  .addResponseHeaders(HttpHeader.newBuilder().setKey("Server").setValue("nginx"))
+                  .build(),
+              smallNotFoundPage);
+    } finally {
+      mockWebServer.shutdown();
+    }
   }
 
   @Test

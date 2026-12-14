@@ -98,12 +98,7 @@ public final class ApacheHttpServerCVE202141773VulnDetectorTest {
                                             + "/%2e%2e/%2e%2e/%2e%2e/%2e%2e/%2e%2e/etc/passwd\n"
                                             + "\n"
                                             + "Response:\n"
-                                            + "200 Ok\n"
-                                            + "Content-Length: 104\n"
-                                            + "\n"
-                                            + "root:x:0:0:root:/root:/bin/bash\n"
-                                            + "bin:x:1:1:bin:/bin:/sbin/nologin\n"
-                                            + "daemon:x:2:2:daemon:/sbin:/sbin/nologin"))
+                                            + "200 Ok (response headers and body omitted)."))
                             .build()))
                 .build());
     assertThat(mockWebServer.getRequestCount()).isEqualTo(1);

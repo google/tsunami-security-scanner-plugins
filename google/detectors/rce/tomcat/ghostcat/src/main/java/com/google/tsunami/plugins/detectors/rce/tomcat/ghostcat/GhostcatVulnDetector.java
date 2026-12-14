@@ -156,12 +156,8 @@ public final class GhostcatVulnDetector implements VulnDetector {
 
   private static String formatAjpResponse(AjpResponse response) {
     return String.format(
-        "Status code: %d\nStatus message: %s\nHeaders: %s\n%s content: %s\n",
-        response.getStatusCode(),
-        response.getStatusMessage(),
-        response.getHeaders(),
-        PATH,
-        response.getBodyAsString());
+        "Status code: %d\nTarget path: %s (response status message, headers, and body omitted).\n",
+        response.getStatusCode(), PATH);
   }
 
   @AutoValue

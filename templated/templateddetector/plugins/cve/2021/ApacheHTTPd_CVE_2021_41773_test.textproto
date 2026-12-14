@@ -15,6 +15,11 @@ tests: {
         uri: "/bin/sh"
         status: 200
         body_content: "TSUNAMI_PAYLOAD_STARTtsunami-rceTSUNAMI_PAYLOAD_END"
+      },
+      {
+        uri: "/cgi-bin/.%2e/.%2e/.%2e/.%2e/.%2e/bin/sh"
+        status: 200
+        body_content: "TSUNAMI_PAYLOAD_STARTtsunami-rceTSUNAMI_PAYLOAD_END"
       }
     ]
   }
@@ -28,6 +33,10 @@ tests: {
     mock_responses: [
       {
         uri: "/bin/sh"
+        status: 200
+      },
+      {
+        uri: "/cgi-bin/.%2e/.%2e/.%2e/.%2e/.%2e/bin/sh"
         status: 200
       }
     ]
@@ -47,6 +56,10 @@ tests: {
     mock_responses: [
       {
         uri: "/bin/sh"
+        status: 404
+      },
+      {
+        uri: "/cgi-bin/.%2e/.%2e/.%2e/.%2e/.%2e/bin/sh"
         status: 404
       }
     ]

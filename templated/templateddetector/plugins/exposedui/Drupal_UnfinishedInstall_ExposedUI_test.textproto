@@ -1,0 +1,131 @@
+# proto-file: proto/templated_plugin_tests.proto
+# proto-message: TemplatedPluginTests
+
+config: {
+  tested_plugin: "DrupalExposedInstallationDetector"
+}
+
+tests: {
+  name: "whenVulnerable_returnsTrue"
+  expect_vulnerability: true
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/install.php?langcode=en&profile=standard&continue=1&locale=en"
+        status: 200
+        body_content: "<meta name=\"Generator\" content=\"Drupal 9\" /><script src=\"/core/misc/drupal.js\"></script><ol class=\"task-list\"><li class=\"is-active\">Set up database</li></ol><form method=\"post\" id=\"install-settings-form\"><h2>Database configuration</h2></form>"
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenConfigureSiteStep_returnsTrue"
+  expect_vulnerability: true
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/install.php?langcode=en&profile=standard&continue=1&locale=en"
+        status: 200
+        body_content: "<meta name=\"Generator\" content=\"Drupal 9\" /><script src=\"/core/misc/drupal.js\"></script><ol class=\"task-list\"><li class=\"done\">Set up database</li><li class=\"is-active\">Configure site</li></ol><form method=\"post\" id=\"install-configure-form\"></form>"
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenCoreInstallPhpVulnerable_returnsTrue"
+  expect_vulnerability: true
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/install.php?langcode=en&profile=standard&continue=1&locale=en"
+        status: 404
+        body_content: "Not Found"
+      },
+      {
+        uri: "/core/install.php?langcode=en&profile=standard&continue=1&locale=en"
+        status: 200
+        body_content: "<meta name=\"Generator\" content=\"Drupal 9\" /><script src=\"/core/misc/drupal.js\"></script><ol class=\"task-list\"><li class=\"active\">Set up database</li></ol><form method=\"post\" id=\"install-settings-form\"></form>"
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenVerifyRequirementsStep_returnsFalse"
+  expect_vulnerability: false
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/install.php?langcode=en&profile=standard&continue=1&locale=en"
+        status: 200
+        body_content: "<meta name=\"Generator\" content=\"Drupal 9\" /><script src=\"/core/misc/drupal.js\"></script><ol class=\"task-list\"><li class=\"is-active\">Verify requirements</li><li>Set up database</li><li>Configure site</li></ol><h2>Requirements problem</h2>"
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenDrupalAlreadyInstalled_returnsFalse"
+  expect_vulnerability: false
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/install.php?langcode=en&profile=standard&continue=1&locale=en"
+        status: 200
+        body_content: "<meta name=\"Generator\" content=\"Drupal 9\" /><script src=\"/core/misc/drupal.js\"></script><h2>Drupal already installed</h2><p>To start over, you must empty your existing database.</p>"
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenEchoServer_returnsFalse"
+  expect_vulnerability: false
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "TSUNAMI_MAGIC_ANY_URI"
+        status: 200
+        body_content: "GET /install.php?langcode=en&profile=standard&continue=1&locale=en HTTP/1.1\r\nHost: echo.local\r\nUser-Agent: GoonamiScanner"
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenNonDrupal200_returnsFalse"
+  expect_vulnerability: false
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "TSUNAMI_MAGIC_ANY_URI"
+        status: 200
+        body_content: "<html><body>Welcome to My Home Page</body></html>"
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "when404NotFound_returnsFalse"
+  expect_vulnerability: false
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "TSUNAMI_MAGIC_ANY_URI"
+        status: 404
+        body_content: "404 Not Found"
+      }
+    ]
+  }
+}

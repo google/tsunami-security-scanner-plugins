@@ -18,10 +18,11 @@ package com.google.tsunami.plugins.detectors.rce.tomcat.ghostcat;
 import static com.google.common.truth.extensions.proto.ProtoTruth.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.ImmutableMultimap;
 import com.google.inject.AbstractModule;
 import com.google.inject.Guice;
 import com.google.protobuf.util.Timestamps;
@@ -86,57 +87,45 @@ public final class GhostcatVulnDetectorTest {
   @Test
   public void detect_whenAjpConnectorReturns200_returnsVulnerability() {
     when(ajpResponseMock.getStatusCode()).thenReturn(200);
-    when(ajpResponseMock.getStatusMessage()).thenReturn("abc");
-    when(ajpResponseMock.getHeaders()).thenReturn(ImmutableMultimap.of("x", "y"));
-    when(ajpResponseMock.getBodyAsString()).thenReturn("1337");
     NetworkService ajpService = NetworkService.newBuilder().setServiceName("ajp").build();
 
     DetectionReportList detectionReports =
         detector.detect(TargetInfo.getDefaultInstance(), ImmutableList.of(ajpService));
 
     assertThat(detectionReports.getDetectionReportsList())
-        .containsExactly(buildExpectedDetectionReport(ajpService, 200, "abc", "{x=[y]}", "1337"));
+        .containsExactly(buildExpectedDetectionReport(ajpService, 200));
+    assertResponseFieldsNotAccessed();
   }
 
   @Test
   public void detect_whenAjpConnectorReturns404_returnsVulnerability() {
     when(ajpResponseMock.getStatusCode()).thenReturn(404);
-    when(ajpResponseMock.getStatusMessage()).thenReturn("Not found");
-    when(ajpResponseMock.getHeaders()).thenReturn(ImmutableMultimap.of("x", "y"));
-    when(ajpResponseMock.getBodyAsString()).thenReturn("1337");
     NetworkService ajpService = NetworkService.newBuilder().setServiceName("ajp").build();
 
     DetectionReportList detectionReports =
         detector.detect(TargetInfo.getDefaultInstance(), ImmutableList.of(ajpService));
 
     assertThat(detectionReports.getDetectionReportsList())
-        .containsExactly(
-            buildExpectedDetectionReport(ajpService, 404, "Not found", "{x=[y]}", "1337"));
+        .containsExactly(buildExpectedDetectionReport(ajpService, 404));
+    assertResponseFieldsNotAccessed();
   }
 
   @Test
   public void detect_whenAjpConnectorReturns500_returnsEmptyDetectionReport() {
     when(ajpResponseMock.getStatusCode()).thenReturn(500);
-    when(ajpResponseMock.getStatusMessage()).thenReturn("Internal Server Error");
-    when(ajpResponseMock.getHeaders()).thenReturn(ImmutableMultimap.of("x", "y"));
-    when(ajpResponseMock.getBodyAsString()).thenReturn("1337");
     NetworkService ajpService = NetworkService.newBuilder().setServiceName("ajp").build();
 
     DetectionReportList detectionReports =
         detector.detect(TargetInfo.getDefaultInstance(), ImmutableList.of(ajpService));
 
     assertThat(detectionReports.getDetectionReportsList())
-        .containsExactly(
-            buildExpectedDetectionReport(
-                ajpService, 500, "Internal Server Error", "{x=[y]}", "1337"));
+        .containsExactly(buildExpectedDetectionReport(ajpService, 500));
+    assertResponseFieldsNotAccessed();
   }
 
   @Test
   public void detect_whenAjpConnectorReturns403_returnsEmptyDetectionReport() {
     when(ajpResponseMock.getStatusCode()).thenReturn(403);
-    when(ajpResponseMock.getStatusMessage()).thenReturn("Forbidden");
-    when(ajpResponseMock.getHeaders()).thenReturn(ImmutableMultimap.of("x", "y"));
-    when(ajpResponseMock.getBodyAsString()).thenReturn("1337");
     NetworkService ajpService = NetworkService.newBuilder().setServiceName("ajp").build();
 
     assertThat(
@@ -144,6 +133,7 @@ public final class GhostcatVulnDetectorTest {
                 .detect(TargetInfo.getDefaultInstance(), ImmutableList.of(ajpService))
                 .getDetectionReportsList())
         .isEmpty();
+    assertResponseFieldsNotAccessed();
   }
 
   @Test
@@ -172,12 +162,13 @@ public final class GhostcatVulnDetectorTest {
         .isEmpty();
   }
 
-  private DetectionReport buildExpectedDetectionReport(
-      NetworkService ajpService,
-      int statusCode,
-      String statusMessage,
-      String headers,
-      String content) {
+  private void assertResponseFieldsNotAccessed() {
+    verify(ajpResponseMock, never()).getStatusMessage();
+    verify(ajpResponseMock, never()).getHeaders();
+    verify(ajpResponseMock, never()).getBodyAsString();
+  }
+
+  private DetectionReport buildExpectedDetectionReport(NetworkService ajpService, int statusCode) {
     AdditionalDetail details =
         AdditionalDetail.newBuilder()
             .setTextData(
@@ -185,10 +176,9 @@ public final class GhostcatVulnDetectorTest {
                     .setText(
                         String.format(
                             "Status code: %d\n"
-                                + "Status message: %s\n"
-                                + "Headers: %s\n"
-                                + "/WEB-INF/web.xml content: %s\n",
-                            statusCode, statusMessage, headers, content)))
+                                + "Target path: /WEB-INF/web.xml (response status message, headers,"
+                                + " and body omitted).\n",
+                            statusCode)))
             .build();
     return DetectionReport.newBuilder()
         .setTargetInfo(TargetInfo.getDefaultInstance())

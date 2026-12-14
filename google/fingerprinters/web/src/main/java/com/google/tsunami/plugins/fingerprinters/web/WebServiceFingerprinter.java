@@ -124,14 +124,12 @@ public final class WebServiceFingerprinter implements ServiceFingerprinter {
     ImmutableMap<DetectedSoftware, DetectedVersion> versionsBySoftware =
         detectSoftwareVersions(detectedSoftware, networkService);
 
-    ImmutableSet<CrawlResult> crawlResultsUnderRecordingLimit =
+    ImmutableSet<CrawlResult> crawlResultsForRecording =
         crawlResults.stream()
             .filter(
                 crawlResult ->
-                    crawlResult.getContent().size() < configs.getMaxRecordingContentSize())
-            .filter(
-                crawlResult ->
                     !configs.getContentTypeExclusions().contains(crawlResult.getContentType()))
+            .map(this::sanitizeCrawlResultForRecording)
             .collect(toImmutableSet());
 
     if (versionsBySoftware.isEmpty()) {
@@ -139,8 +137,7 @@ public final class WebServiceFingerprinter implements ServiceFingerprinter {
           "WebServiceFingerprinter failed to confirm running web application on '%s' using existing"
               + " hashes. Try custom heuristics instead",
           startingUrl);
-      return fingerprintWithCustomHeuristics(
-          networkService, startingUrl, crawlResultsUnderRecordingLimit);
+      return fingerprintWithCustomHeuristics(networkService, startingUrl, crawlResultsForRecording);
     } else {
       logger.atInfo().log(
           "WebServiceFingerprinter identified %d results for '%s'.",
@@ -148,16 +145,22 @@ public final class WebServiceFingerprinter implements ServiceFingerprinter {
       return FingerprintingReport.newBuilder()
           .addAllNetworkServices(
               versionsBySoftware.entrySet().stream()
-                  .map(
-                      entry ->
-                          addWebServiceContext(
-                              networkService,
-                              Optional.of(entry.getKey()),
-                              Optional.of(entry.getValue()),
-                              crawlResultsUnderRecordingLimit))
+                  .map(entry ->
+                      addWebServiceContext(
+                          networkService,
+                          Optional.of(entry.getKey()),
+                          Optional.of(entry.getValue()),
+                          crawlResultsForRecording))
                   .collect(toImmutableList()))
           .build();
     }
+  }
+
+  private CrawlResult sanitizeCrawlResultForRecording(CrawlResult crawlResult) {
+    if (crawlResult.getContent().size() >= configs.getMaxRecordingContentSize()) {
+      return crawlResult.toBuilder().clearContent().clearCrawlContentType().build();
+    }
+    return crawlResult;
   }
 
   private FingerprintingReport fingerprintWithCustomHeuristics(

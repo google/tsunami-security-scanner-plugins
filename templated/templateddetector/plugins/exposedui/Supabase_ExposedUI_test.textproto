@@ -90,6 +90,7 @@ tests: {
           get_parameter: [
             { name: "key" value: "" }
           ]
+          body_content: "drop table filelist"
           headers: [
             { name: "Content-Type" value: "application/json" }
           ]

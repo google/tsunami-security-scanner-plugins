@@ -186,33 +186,12 @@ public class ApacheHttpServerCVE202141773VulnDetector implements VulnDetector {
     checkState(checkResult.vulnerableUrl().isPresent());
     checkState(checkResult.response().isPresent());
     HttpResponse response = checkResult.response().get();
-    StringBuilder reportBuilder = new StringBuilder();
-    reportBuilder
-        .append("Vulnerable target:\n")
-        .append(checkResult.vulnerableUrl().get())
-        .append("\n\nResponse:\n")
-        .append(response.status().code())
-        .append(' ')
-        .append(response.status())
-        .append('\n');
-    response
-        .headers()
-        .names()
-        .forEach(
-            headerName ->
-                response
-                    .headers()
-                    .getAll(headerName)
-                    .forEach(
-                        headerValue ->
-                            reportBuilder
-                                .append(headerName)
-                                .append(": ")
-                                .append(headerValue)
-                                .append('\n')));
-    response.bodyString().ifPresent(body -> reportBuilder.append('\n').append(body));
+    String report =
+        String.format(
+            "Vulnerable target:\n%s\n\nResponse:\n%d %s (response headers and body omitted).",
+            checkResult.vulnerableUrl().get(), response.status().code(), response.status());
     return AdditionalDetail.newBuilder()
-        .setTextData(TextData.newBuilder().setText(reportBuilder.toString()))
+        .setTextData(TextData.newBuilder().setText(report))
         .build();
   }
 

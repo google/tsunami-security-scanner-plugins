@@ -316,10 +316,15 @@ public final class Cve202328432VulnDetector implements VulnDetector {
           vulnerabilityDetail.concat(" Leaked credentials enabled authentication bypass.");
     }
 
+    String verifyUrl =
+        NetworkServiceUtils.buildWebApplicationRootUrl(probingResult.networkService())
+            + MINIO_VERIFY_PATH;
+    HttpResponse response = probingResult.vulnerableEndpointResponse().get();
     vulnerabilityDetail =
         vulnerabilityDetail.concat(
-            " Endpoint Response: "
-                + probingResult.vulnerableEndpointResponse().get().bodyString().get());
+            String.format(
+                " Verify endpoint: %s (HTTP %d; response body omitted).",
+                verifyUrl, response.status().code()));
 
     return AdditionalDetail.newBuilder()
         .setTextData(TextData.newBuilder().setText(vulnerabilityDetail))
