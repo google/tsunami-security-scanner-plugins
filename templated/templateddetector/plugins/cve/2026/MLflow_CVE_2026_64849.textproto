@@ -61,7 +61,7 @@ actions: {
     headers: [
       { name: "Content-Type" value: "application/json" }
     ]
-    data: "{\"name\":\"{{ webhook_name }}\",\"url\":\"{{ T_CBS_URI }}?to=http%3A%2F%2F127.0.0.1%3A5000%2Fapi%2F2.0%2Fmlflow%2Fexperiments%2Flist\",\"events\":[{\"entity\":\"REGISTERED_MODEL\",\"action\":\"CREATED\"}]}"
+    data: "{\"name\":\"{{ webhook_name }}\",\"url\":\"{{ T_CBS_URI }}?to=http%3A%2F%2F127.0.0.1%3A5000%2F\",\"events\":[{\"entity\":\"REGISTERED_MODEL\",\"action\":\"CREATED\"}]}"
     response: {
       http_status: 200
       extract_all: {
@@ -90,7 +90,8 @@ actions: {
       http_status: 200
       expect_all: {
         conditions: [
-          { body: {} contains: "\"response_body\":" }
+          { body: {} contains: "\"response_body\":" },
+          { body: {} contains: "<title>MLflow</title>" }
         ]
       }
     }
