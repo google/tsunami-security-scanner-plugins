@@ -18,7 +18,7 @@ finding: {
     value: "CVE-2024-10190"
   }
   severity: CRITICAL
-  title: "Horovod Insecure Deserialization Rendezvous Server RCE"
+  title: "Horovod Insecure Deserialization Rendezvous Server RCE (CVE-2024-10190)"
   description: "An insecure deserialization vulnerability exists in Horovod versions up to and including 0.28.1 within the ElasticRendezvousHandler component. Unauthenticated attackers can send serialized cloudpickle payloads via HTTP PUT requests to the worker_addresses scope, leading to remote code execution."
   recommendation: "At the time of this plugin's writing, 0.28.1 is the latest version, and the Github repository is archived. Due to that, the only simple solutions are to restrict network access to the rendezvous and coordination ports or stop using Horovod."
   related_id: {
