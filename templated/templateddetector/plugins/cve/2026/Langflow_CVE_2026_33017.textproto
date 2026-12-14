@@ -19,7 +19,7 @@ finding: {
   }
   severity: CRITICAL
   title: "Langflow < 1.9.0 - Unauthenticated Remote Code Execution in build_public_tmp Endpoint"
-  description: "Langflow versions prior to 1.9.0 allow unauthenticated remote code execution via the POST /api/v1/build_public_tmp/{flow_id}/flow endpoint. Note that versions 1.8.2 through 1.8.4 remain vulnerable despite initial fix claims. The endpoint accepts attacker-controlled flow definitions through the data parameter, which contains custom Python components that are executed server-side via exec() without sandboxing, allowing remote unauthenticated attackers to execute arbitrary system commands."
+  description: "Langflow versions prior to 1.9.0 allow unauthenticated remote code execution via the POST /api/v1/build_public_tmp/{flow_id}/flow endpoint. Note that versions 1.8.2 through 1.8.4 remain vulnerable despite initial fix claims. The endpoint accepts attacker-controlled flow definitions through the data parameter, which contains custom Python components that are executed server-side via exec() without sandboxing, allowing remote unauthenticated attackers to execute arbitrary system commands. Note: This plugin detects cases where AUTO_LOGIN is enabled (allowing temporary test flow provisioning) and the CVE is present."
   recommendation: "Upgrade Langflow to version 1.9.0 or later, and restrict network access to Langflow instances."
 
   related_id: {
