@@ -86,7 +86,11 @@ actions: {
         conditions: [
           {
             body: {}
-            contains: "\"owned_by\":\"xinference\""
+            contains: "\"owned_by\""
+          },
+          {
+            body: {}
+            contains: "\"xinference\""
           }
         ]
       }
@@ -94,7 +98,7 @@ actions: {
         patterns: [
           {
             from_body: {}
-            regexp: "\\{[^{}]*\"id\"\\s*:\\s*\"([^\"]+)\"[^{}]*\"model_ability\"\\s*:\\s*\\[[^\\]]*\"tools\"[^\\]]*\\][^{}]*\"model_format\"\\s*:\\s*\"(?!gguf)[^\"]+\"[^{}]*\"model_family\"\\s*:\\s*\"(?:llama-3\\.1-instruct|HuatuoGPT-o1-LLaMA-3\\.1)\""
+            regexp: "\\{[^{}]*\"id\"\\s*:\\s*\"([^\"]+)\"[^{}]*\"model_ability\"\\s*:\\s*\\[[^\\]]*\"tools\"[^\\]]*\\][^{}]*\"model_format\"\\s*:\\s*\"(?:pytorch|gptq|awq|fp4|fp8|bnb|mlx)\"[^{}]*\"model_family\"\\s*:\\s*\"(?:llama-3\\.1-instruct|HuatuoGPT-o1-LLaMA-3\\.1)\""
             variable_name: "MODEL_UID"
           }
         ]
