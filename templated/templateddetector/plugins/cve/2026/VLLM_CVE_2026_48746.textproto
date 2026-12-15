@@ -1,0 +1,87 @@
+# proto-file: proto/templated_plugin.proto
+# proto-message: TemplatedPlugin
+
+###############
+# PLUGIN INFO #
+###############
+
+info: {
+  type: VULN_DETECTION
+  name: "VLLM_CVE_2026_48746"
+  author: "mangeshwalsane2-hash"
+  version: "1.0"
+}
+
+finding: {
+  main_id: {
+    publisher: "GOOGLE"
+    value: "CVE-2026-48746"
+  }
+  severity: CRITICAL
+  title: "vLLM < 0.22.0 - OpenAI API AuthenticationMiddleware Bypass (CVE-2026-48746)"
+  description: "vLLM versions from 0.3.0 to before 0.22.0 contain an authentication bypass vulnerability in the OpenAI-compatible server AuthenticationMiddleware. The middleware checks guarded API prefixes against Starlette's URL(scope=scope).path (which reconstructs the URL using the client-supplied Host header), whereas FastAPI routes requests directly on the raw ASGI scope[\"path\"]. Supplying a Host header containing URL path or query delimiters (such as a trailing '/') causes AuthenticationMiddleware to skip Bearer token validation while FastAPI still routes the request to protected /v1/* endpoints."
+  recommendation: "Upgrade vLLM to version 0.22.0 or higher (fixed in vllm-project/vllm#43426), and deploy vLLM behind a reverse proxy or API gateway that strictly validates Host headers and enforces authentication."
+  related_id: {
+    publisher: "CVE"
+    value: "CVE-2026-48746"
+  }
+}
+
+config: {}
+
+###########
+# ACTIONS #
+###########
+
+actions: {
+  name: "check_v1_models_requires_auth"
+  http_request: {
+    method: GET
+    uri: "/v1/models"
+    response: {
+      http_status: 401
+      expect_all: {
+        conditions: [
+          { body: {} contains: "\"error\"" },
+          { body: {} contains: "Unauthorized" }
+        ]
+      }
+    }
+  }
+}
+
+actions: {
+  name: "verify_auth_bypass"
+  http_request: {
+    method: GET
+    uri: "/v1/models"
+    headers: [
+      { name: "Host" value: "localhost:{{ T_NS_PORT }}/" }
+    ]
+    client_options: {
+      disable_follow_redirects: true
+    }
+    response: {
+      http_status: 200
+      expect_all: {
+        conditions: [
+          { body: {} contains: "\"object\":" },
+          { body: {} contains: "\"data\":" },
+          { body: {} contains: "\"owned_by\"" },
+          { body: {} contains: "\"vllm\"" }
+        ]
+      }
+    }
+  }
+}
+
+#############
+# WORKFLOWS #
+#############
+
+workflows: {
+  actions: [
+    "check_v1_models_requires_auth",
+    "verify_auth_bypass"
+  ]
+}
