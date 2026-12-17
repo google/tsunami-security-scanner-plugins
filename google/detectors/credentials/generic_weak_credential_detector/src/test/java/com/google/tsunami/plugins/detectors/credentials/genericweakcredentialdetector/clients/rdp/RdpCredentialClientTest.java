@@ -59,6 +59,7 @@ import java.util.Arrays;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import javax.crypto.Mac;
@@ -73,6 +74,7 @@ import javax.net.ssl.TrustManager;
 import javax.net.ssl.X509TrustManager;
 import org.junit.After;
 import org.junit.Before;
+import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.JUnit4;
@@ -94,9 +96,11 @@ public final class RdpCredentialClientTest {
       new byte[] {0x06, 0x0a, 0x2b, 0x06, 0x01, 0x04, 0x01, (byte) 0x82, 0x37, 0x02, 0x02, 0x0a};
   private static final byte[] spnegoMechListDer = testDerTlv(0x30, ntlmsspOidTlv);
 
+  private static GeneratedTlsIdentity defaultIdentity;
+  private static SSLSocketFactory clientSslSocketFactory;
+
   private String previousAllowInternal;
   private ExecutorService executor;
-  private GeneratedTlsIdentity defaultIdentity;
   private TsunamiSocketFactory socketFactory;
   private RdpCredentialClient client;
 
@@ -108,19 +112,23 @@ public final class RdpCredentialClientTest {
     }
   }
 
+  @BeforeClass
+  public static void setUpClass() throws Exception {
+    defaultIdentity =
+        generateSelfSignedEcIdentity("secp256r1", "SHA256withECDSA", oidEcdsaSha256, true);
+    clientSslSocketFactory = createTrustAllClientSslSocketFactory();
+  }
+
   @Before
-  public void setUp() throws Exception {
+  public void setUp() {
     previousAllowInternal = System.getProperty("tsunami.allowInternalConnections");
     System.setProperty("tsunami.allowInternalConnections", "true");
     executor = Executors.newCachedThreadPool();
 
-    defaultIdentity =
-        generateSelfSignedEcIdentity("secp256r1", "SHA256withECDSA", oidEcdsaSha256, true);
-
     socketFactory =
         new DefaultTsunamiSocketFactory(
             SocketFactory.getDefault(),
-            createTrustAllClientSslSocketFactory(),
+            clientSslSocketFactory,
             Duration.ofSeconds(2),
             Duration.ofSeconds(2));
     client = new RdpCredentialClient(socketFactory, Duration.ofSeconds(2), Duration.ofMillis(60));
@@ -128,12 +136,18 @@ public final class RdpCredentialClientTest {
 
   @After
   public void tearDown() {
-    if (previousAllowInternal == null) {
-      System.clearProperty("tsunami.allowInternalConnections");
-    } else {
-      System.setProperty("tsunami.allowInternalConnections", previousAllowInternal);
-    }
     executor.shutdownNow();
+    try {
+      executor.awaitTermination(5, TimeUnit.SECONDS);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    } finally {
+      if (previousAllowInternal == null) {
+        System.clearProperty("tsunami.allowInternalConnections");
+      } else {
+        System.setProperty("tsunami.allowInternalConnections", previousAllowInternal);
+      }
+    }
   }
 
   @Test
@@ -255,19 +269,12 @@ public final class RdpCredentialClientTest {
   @Test
   public void probeAndAuthenticate_spnegoMicAcceptCompletedAndServerTargetNameStrip_succeeds()
       throws Exception {
-    CredSspServerOptions opts = new CredSspServerOptions();
-    opts.version = 6;
-    opts.requireSpnego = true;
-    opts.step2ErrorOnRawNtlm = true;
-    opts.requestSpnegoMic = true;
-    opts.sendAcceptCompletedRoundTrip = true;
-    opts.requireEpaChannelBindings = true;
-    opts.injectServerTargetName = "CIFS/mitm-attacker.example";
-    opts.validCredentials = ImmutableMap.of("admin", "password");
+    CredSspServerOptions opts = createSpnegoEpaOptions(LOOPBACK_HOST);
 
+    ProbeOutcome probe;
     try (ServerSocket server = startFakeCredSspServer(opts)) {
       int port = server.getLocalPort();
-      ProbeOutcome probe = client.probe(LOOPBACK_HOST, port, "canary", "invalid");
+      probe = client.probe(LOOPBACK_HOST, port, "canary", "invalid");
       assertThat(probe.isVerifiable()).isTrue();
       assertThat(probe.mode()).isEqualTo(AuthMode.CREDSSP_SPNEGO);
       assertThat(probe.resolvedAddress()).hasValue(LOOPBACK_ADDR);
@@ -275,12 +282,15 @@ public final class RdpCredentialClientTest {
       assertThat(
               client.authenticate(LOOPBACK_HOST, port, AuthMode.CREDSSP_SPNEGO, "admin", "wrong"))
           .isEqualTo(AttemptResult.AUTH_FAILED);
-      opts.expectedTargetHost = "rdp.corp.internal";
+    }
+
+    CredSspServerOptions pinnedHostOpts = createSpnegoEpaOptions("rdp.corp.internal");
+    try (ServerSocket server = startFakeCredSspServer(pinnedHostOpts)) {
       assertThat(
               client.authenticate(
                   "rdp.corp.internal",
                   probe.resolvedAddress(),
-                  port,
+                  server.getLocalPort(),
                   AuthMode.CREDSSP_SPNEGO,
                   "admin",
                   "password"))
@@ -717,6 +727,7 @@ public final class RdpCredentialClientTest {
     opts.includeChallengeAvFlags = true;
     opts.protocol = 0x08; // PROTOCOL_HYBRID_EX
     opts.noKeyExch = true;
+    opts.expectedDomain = "CORP";
     opts.validCredentials = ImmutableMap.of("Administrator", "Password1");
 
     try (ServerSocket server = startFakeCredSspServer(opts)) {
@@ -724,7 +735,6 @@ public final class RdpCredentialClientTest {
       ProbeOutcome probe = client.probe(LOOPBACK_HOST, port, "canary", "invalid");
       assertThat(probe.mode()).isEqualTo(AuthMode.CREDSSP);
 
-      opts.expectedDomain = "CORP";
       assertThat(
               client.authenticate(
                   LOOPBACK_HOST, port, AuthMode.CREDSSP, "CORP\\Administrator", "Password1"))
@@ -946,7 +956,9 @@ public final class RdpCredentialClientTest {
 
   // --- Self-contained fake RDP test servers (zero production crypto/DER helper calls) ---
 
-  private final class CredSspServerOptions {
+  // Configure all fields before passing to startFakeCredSspServer; worker threads read without
+  // synchronization.
+  private static final class CredSspServerOptions {
     GeneratedTlsIdentity identity = defaultIdentity;
     int version = 6;
     int protocol = 0x02;
@@ -972,6 +984,20 @@ public final class RdpCredentialClientTest {
     boolean omitServerVersion;
     boolean omitChallengeTimestamp;
     boolean includeChallengeAvFlags;
+  }
+
+  private static CredSspServerOptions createSpnegoEpaOptions(String expectedTargetHost) {
+    CredSspServerOptions opts = new CredSspServerOptions();
+    opts.version = 6;
+    opts.requireSpnego = true;
+    opts.step2ErrorOnRawNtlm = true;
+    opts.requestSpnegoMic = true;
+    opts.sendAcceptCompletedRoundTrip = true;
+    opts.requireEpaChannelBindings = true;
+    opts.injectServerTargetName = "CIFS/mitm-attacker.example";
+    opts.expectedTargetHost = expectedTargetHost;
+    opts.validCredentials = ImmutableMap.of("admin", "password");
+    return opts;
   }
 
   private enum NonNlaMode {
