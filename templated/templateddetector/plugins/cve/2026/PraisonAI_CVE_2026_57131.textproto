@@ -1,0 +1,104 @@
+# proto-file: proto/templated_plugin.proto
+# proto-message: TemplatedPlugin
+
+###############
+# PLUGIN INFO #
+###############
+
+info: {
+  type: VULN_DETECTION
+  name: "PraisonAI_CVE_2026_57131"
+  author: "mangeshwalsane2-hash"
+  version: "1.0"
+}
+
+finding: {
+  main_id: {
+    publisher: "GOOGLE"
+    value: "CVE-2026-57131"
+  }
+  severity: CRITICAL
+  title: "PraisonAI < 4.6.58 - Unauthenticated Jobs API Access (CVE-2026-57131)"
+  description: "PraisonAI versions prior to 4.6.58 mount praisonai.jobs.router.create_router under /api/v1/runs in praisonai.jobs.server.create_app without authentication or per-job authorization. Unauthenticated network clients can submit attacker-controlled prompts and agent configurations, list and read jobs, stream results via SSE, and cancel or delete other jobs, exposing service credentials and connected tool capabilities to unauthorized agent execution."
+  recommendation: "Upgrade PraisonAI to version 4.6.58 or higher (commit 2f9677abb2; note that NVD reports the fix in 4.6.58 while GHSA-fq2m-6wqh-x44g lists 4.6.59) and explicitly configure the PRAISONAI_JOBS_API_KEY environment variable. In 4.6.58, JobsAPIKeyMiddleware is opt-in and only enforced when PRAISONAI_JOBS_API_KEY is set, so upgrading without configuring this variable leaves /api/v1/runs unauthenticated. Restrict network exposure so the Jobs API is not reachable from untrusted networks."
+  related_id: {
+    publisher: "CVE"
+    value: "CVE-2026-57131"
+  }
+}
+
+config: {}
+
+###########
+# ACTIONS #
+###########
+
+actions: {
+  name: "fingerprint_praisonai_jobs_docs"
+  http_request: {
+    method: GET
+    uri: "/docs"
+    response: {
+      http_status: 200
+      expect_all: {
+        conditions: [
+          { body: {} contains: "<title>PraisonAI Jobs API - Swagger UI</title>" }
+        ]
+      }
+    }
+  }
+}
+
+actions: {
+  name: "check_unauthenticated_jobs_list"
+  http_request: {
+    method: GET
+    uri: "/api/v1/runs"
+    response: {
+      http_status: 200
+      expect_all: {
+        conditions: [
+          { header: { name: "Content-Type" } contains: "application/json" },
+          { body: {} contains: "\"jobs\":" },
+          { body: {} contains: "\"total\":" },
+          { body: {} contains: "\"page\":" },
+          { body: {} contains: "\"page_size\":" }
+        ]
+      }
+    }
+  }
+}
+
+actions: {
+  name: "check_unauthenticated_job_submit"
+  http_request: {
+    method: POST
+    uri: "/api/v1/runs"
+    headers: [
+      { name: "Content-Type" value: "application/json" }
+    ]
+    data: "{}"
+    response: {
+      http_status: 422
+      expect_all: {
+        conditions: [
+          { header: { name: "Content-Type" } contains: "application/json" },
+          { body: {} contains: "\"loc\":[\"body\",\"prompt\"]" },
+          { body: {} contains: "\"Field required\"" }
+        ]
+      }
+    }
+  }
+}
+
+#############
+# WORKFLOWS #
+#############
+
+workflows: {
+  actions: [
+    "fingerprint_praisonai_jobs_docs",
+    "check_unauthenticated_jobs_list",
+    "check_unauthenticated_job_submit"
+  ]
+}
