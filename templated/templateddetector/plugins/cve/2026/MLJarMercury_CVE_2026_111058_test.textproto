@@ -1,0 +1,77 @@
+# proto-file: proto/templated_plugin_tests.proto
+# proto-message: TemplatedPluginTests
+
+config: {
+  tested_plugin: "MLJarMercury_CVE_2026_111058"
+}
+
+#########
+# TESTS #
+#########
+
+tests: {
+  name: "whenVulnerable_returnsTrue"
+  expect_vulnerability: true
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/api/kernels"
+        status: 201
+        condition: {
+          request_type: POST
+        }
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+        body_content: "{\"id\": \"12345-abcde\", \"name\": \"python3\"}"
+      },
+      {
+        uri: "/api/kernels/12345-abcde"
+        status: 204
+        condition: {
+          request_type: DELETE
+        }
+      },
+      {
+        uri: "/"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        headers: [
+          { name: "Content-Type" value: "text/html" }
+        ]
+        body_content: "<html><head><title>Mercury Dashboard</title></head><body><div id=\"app\">Mercury</div></body></html>"
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenNotVulnerable_returnsFalse"
+  expect_vulnerability: false
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/api/kernels"
+        status: 401
+        condition: {
+          request_type: POST
+        }
+      },
+      {
+        uri: "/"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        headers: [
+          { name: "Content-Type" value: "text/html" }
+        ]
+        body_content: "<html><body>Not Mercury</body></html>"
+      }
+    ]
+  }
+}
