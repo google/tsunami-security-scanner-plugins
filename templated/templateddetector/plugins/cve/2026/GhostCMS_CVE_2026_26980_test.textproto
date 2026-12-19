@@ -1,0 +1,47 @@
+# proto-file: proto/templated_plugin_tests.proto
+# proto-message: TemplatedPluginTests
+
+config: {
+  tested_plugin: "GhostCMS_CVE_2026_26980"
+  disabled: false
+}
+
+tests: {
+  name: "detects_vulnerability"
+  expect_vulnerability: true
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/"
+        status: 200
+        body_content: "<script defer src=\"https://cdn.jsdelivr.net/ghost/portal@~2.62/umd/portal.min.js\" data-key=\"abcdef1234567890abcdef1234\" data-api=\"http://localhost:2368/ghost/api/content/\"></script><div>Ghost</div>"
+      },
+      {
+        uri: "/ghost/api/content/posts/?key=abcdef1234567890abcdef1234&limit=1&filter=slug:[%27||CASE+WHEN+1=0+THEN+0+ELSE+EXP(710)+END||%27,coming-soon]"
+        status: 500
+        body_content: "{\"errors\":[{\"message\":\"Internal server error, cannot list posts.\",\"context\":\"An unexpected error occurred, please try again.\",\"type\":\"InternalServerError\",\"code\":\"UNEXPECTED_ERROR\"}]}"
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "no_vulnerability_when_patched"
+  expect_vulnerability: false
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/"
+        status: 200
+        body_content: "<script defer src=\"https://cdn.jsdelivr.net/ghost/portal@~2.62/umd/portal.min.js\" data-key=\"abcdef1234567890abcdef1234\" data-api=\"http://localhost:2368/ghost/api/content/\"></script><div>Ghost</div>"
+      },
+      {
+        uri: "/ghost/api/content/posts/?key=abcdef1234567890abcdef1234&limit=1&filter=slug:[%27||CASE+WHEN+1=0+THEN+0+ELSE+EXP(710)+END||%27,coming-soon]"
+        status: 200
+        body_content: "{\"posts\":[]}"
+      }
+    ]
+  }
+}
