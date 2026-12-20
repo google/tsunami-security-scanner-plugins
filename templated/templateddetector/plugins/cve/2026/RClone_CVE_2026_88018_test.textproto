@@ -1,0 +1,84 @@
+# proto-file: proto/templated_plugin_tests.proto
+# proto-message: TemplatedPluginTests
+
+config: {
+  tested_plugin: "RClone_CVE_2026_88018"
+}
+
+########
+# TESTS #
+########
+
+tests: {
+  name: "whenVulnerable_returnsTrue"
+  expect_vulnerability: true
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/"
+        status: 200
+        headers: [
+          { name: "Content-Type" value: "application/xml" }
+        ]
+        body_content: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ListAllMyBucketsResult><Buckets></Buckets></ListAllMyBucketsResult>"
+        condition: {
+          headers: [
+            { name: "Authorization" value: "AWS4-HMAC-SHA256 Credential=dummy/20260101/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=dummy" }
+          ]
+        }
+      },
+      {
+        uri: "/"
+        status: 400
+        headers: [
+          { name: "Content-Type" value: "application/xml" }
+        ]
+        body_content: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>UnsupportedAlgorithm</Code><Message>Encountered an unsupported algorithm.</Message></Error>"
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenNotVulnerable_returnsFalse"
+  expect_vulnerability: false
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/"
+        status: 403
+        headers: [
+          { name: "Content-Type" value: "application/xml" }
+        ]
+        body_content: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>AccessDenied</Code><Message>Access Denied.</Message></Error>"
+        condition: {
+          headers: [
+            { name: "Authorization" value: "AWS4-HMAC-SHA256 Credential=dummy/20260101/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=dummy" }
+          ]
+        }
+      },
+      {
+        uri: "/"
+        status: 400
+        headers: [
+          { name: "Content-Type" value: "application/xml" }
+        ]
+        body_content: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>UnsupportedAlgorithm</Code><Message>Encountered an unsupported algorithm.</Message></Error>"
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenNotRclone_returnsFalse"
+  expect_vulnerability: false
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "TSUNAMI_MAGIC_ANY_URI"
+        status: 404
+        body_content: "Not Found"
+      }
+    ]
+  }
+}
