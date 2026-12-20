@@ -4,6 +4,7 @@ import static com.google.common.base.Preconditions.checkNotNull;
 
 import com.google.common.flogger.GoogleLogger;
 import com.google.protobuf.ByteString;
+import com.google.re2j.Pattern;
 import com.google.tsunami.common.data.NetworkServiceUtils;
 import com.google.tsunami.common.net.http.HttpClient;
 import com.google.tsunami.common.net.http.HttpHeaders;
@@ -129,20 +130,43 @@ public final class HttpActionRunner implements ActionRunner {
       HttpResponse response,
       HttpAction.HttpResponse.Expectation expectation,
       Environment environment) {
-    var expectContains = environment.substitute(expectation.getContains());
-    switch (expectation.getExpectationCase()) {
+    var contains = expectation.getContains();
+    var regexp = expectation.getRegexp();
+    if (!contains.isEmpty() && !regexp.isEmpty()) {
+      throw new IllegalArgumentException(
+          "Invalid expectation: 'contains' and 'regexp' are mutually exclusive.");
+    }
+
+    var expectationCase = expectation.getExpectationCase();
+    if (expectationCase != HttpAction.HttpResponse.Expectation.ExpectationCase.BODY
+        && expectationCase != HttpAction.HttpResponse.Expectation.ExpectationCase.HEADER) {
+      throw new IllegalArgumentException(
+          String.format(
+              "Invalid expectation type: %s (did you specify body or header for your"
+                  + " expectation?)",
+              expectationCase));
+    }
+
+    Pattern regexpPattern =
+        regexp.isEmpty() ? null : Pattern.compile(environment.substitute(regexp));
+    String expectContains = regexpPattern == null ? environment.substitute(contains) : "";
+
+    switch (expectationCase) {
       case BODY:
-        return response.bodyString().orElse("").contains(expectContains);
+        var body = response.bodyString().orElse("");
+        return regexpPattern != null
+            ? regexpPattern.matcher(body).find()
+            : body.contains(expectContains);
       case HEADER:
         var headerName = environment.substitute(expectation.getHeader().getName());
-        var header = response.headers().get(headerName);
-        return header.orElse("").contains(expectContains);
+        return response.headers().getAll(headerName).stream()
+            .anyMatch(
+                header ->
+                    regexpPattern != null
+                        ? regexpPattern.matcher(header).find()
+                        : header.contains(expectContains));
       default:
-        throw new IllegalArgumentException(
-            String.format(
-                "Invalid expectation type: %s (did you specify body or header for your"
-                    + " expectation?)",
-                expectation.getExpectationCase()));
+        throw new AssertionError("Unreachable expectation case: " + expectationCase);
     }
   }
 

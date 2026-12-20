@@ -24,7 +24,8 @@ import (
 )
 
 var (
-	actionNameConvention = regexp.MustCompile("^[a-zA-Z0-9_]+$")
+	actionNameConvention       = regexp.MustCompile("^[a-zA-Z0-9_]+$")
+	variablePlaceholderPattern = regexp.MustCompile(`\{\{ [a-zA-Z0-9_]+ \}\}`)
 )
 
 // PluginActionChecks checks the actions defined in the plugin.
@@ -87,6 +88,30 @@ func (r *PluginActionChecks) Check(path string, plugin *tpb.TemplatedPlugin, tes
 		}
 	}
 
+	// Check HTTP expectation conditions for conflicting matchers or invalid regexps.
+	for _, action := range plugin.GetActions() {
+		httpReq := action.GetHttpRequest()
+		if httpReq == nil || httpReq.GetResponse() == nil {
+			continue
+		}
+		resp := httpReq.GetResponse()
+		var conditions []*tpb.HttpAction_HttpResponse_Expectation
+		conditions = append(conditions, resp.GetExpectAll().GetConditions()...)
+		conditions = append(conditions, resp.GetExpectAny().GetConditions()...)
+		for _, cond := range conditions {
+			if cond.GetContains() != "" && cond.GetRegexp() != "" {
+				results = append(results, r.conflictingExpectationMatchers(path, pluginName, action.GetName()))
+				continue
+			}
+			if pattern := cond.GetRegexp(); pattern != "" {
+				staticPattern := variablePlaceholderPattern.ReplaceAllString(pattern, "var")
+				if _, err := regexp.Compile(staticPattern); err != nil {
+					results = append(results, r.invalidExpectationRegexp(path, pluginName, action.GetName(), pattern, err))
+				}
+			}
+		}
+	}
+
 	return results, nil
 }
 
@@ -113,4 +138,16 @@ func (r *PluginActionChecks) undefinedAction(filename, pluginName string, workfl
 func (r *PluginActionChecks) unusedAction(filename, pluginName, actionName string) *RuleResult {
 	reason := fmt.Sprintf("Action %q in plugin %q is never used.", actionName, pluginName)
 	return NewRuleResult("plugin-action-unused", reason, "", true, filename, 0)
+}
+
+// An expectation condition sets both contains and regexp.
+func (r *PluginActionChecks) conflictingExpectationMatchers(filename, pluginName, actionName string) *RuleResult {
+	reason := fmt.Sprintf("Action %q in plugin %q has an expectation setting both `contains` and `regexp`.", actionName, pluginName)
+	return NewRuleResult("plugin-expectation-conflicting-matchers", reason, "", true, filename, 0)
+}
+
+// An expectation condition has an invalid RE2 regular expression.
+func (r *PluginActionChecks) invalidExpectationRegexp(filename, pluginName, actionName, pattern string, err error) *RuleResult {
+	reason := fmt.Sprintf("Action %q in plugin %q has an invalid expectation regexp %q: %v", actionName, pluginName, pattern, err)
+	return NewRuleResult("plugin-expectation-invalid-regexp", reason, "", true, filename, 0)
 }

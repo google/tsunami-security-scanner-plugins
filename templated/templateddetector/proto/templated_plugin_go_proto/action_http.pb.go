@@ -1152,6 +1152,7 @@ type HttpAction_HttpResponse_Expectation struct {
 	state                  protoimpl.MessageState                            `protogen:"opaque.v1"`
 	xxx_hidden_Contains    string                                            `protobuf:"bytes,1,opt,name=contains,proto3"`
 	xxx_hidden_Expectation isHttpAction_HttpResponse_Expectation_Expectation `protobuf_oneof:"expectation"`
+	xxx_hidden_Regexp      string                                            `protobuf:"bytes,4,opt,name=regexp,proto3"`
 	unknownFields          protoimpl.UnknownFields
 	sizeCache              protoimpl.SizeCache
 }
@@ -1206,6 +1207,13 @@ func (x *HttpAction_HttpResponse_Expectation) GetBody() *HttpAction_HttpResponse
 	return nil
 }
 
+func (x *HttpAction_HttpResponse_Expectation) GetRegexp() string {
+	if x != nil {
+		return x.xxx_hidden_Regexp
+	}
+	return ""
+}
+
 func (x *HttpAction_HttpResponse_Expectation) SetContains(v string) {
 	x.xxx_hidden_Contains = v
 }
@@ -1224,6 +1232,10 @@ func (x *HttpAction_HttpResponse_Expectation) SetBody(v *HttpAction_HttpResponse
 		return
 	}
 	x.xxx_hidden_Expectation = &httpAction_HttpResponse_Expectation_Body{v}
+}
+
+func (x *HttpAction_HttpResponse_Expectation) SetRegexp(v string) {
+	x.xxx_hidden_Regexp = v
 }
 
 func (x *HttpAction_HttpResponse_Expectation) HasExpectation() bool {
@@ -1286,7 +1298,8 @@ func (x *HttpAction_HttpResponse_Expectation) WhichExpectation() case_HttpAction
 type HttpAction_HttpResponse_Expectation_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	// The value to expect in the response.
+	// The exact substring to expect in the response. Mutually exclusive with
+	// `regexp`.
 	Contains string
 	// Where to expect the value.
 
@@ -1294,6 +1307,10 @@ type HttpAction_HttpResponse_Expectation_builder struct {
 	Header *HttpAction_HttpResponse_Header
 	Body   *HttpAction_HttpResponse_Body
 	// -- end of xxx_hidden_Expectation
+	// The RE2-compatible regular expression to match against the response
+	// (unanchored partial match; use ^/$ to anchor). Mutually exclusive with
+	// `contains`.
+	Regexp string
 }
 
 func (b0 HttpAction_HttpResponse_Expectation_builder) Build() *HttpAction_HttpResponse_Expectation {
@@ -1307,6 +1324,7 @@ func (b0 HttpAction_HttpResponse_Expectation_builder) Build() *HttpAction_HttpRe
 	if b.Body != nil {
 		x.xxx_hidden_Expectation = &httpAction_HttpResponse_Expectation_Body{b.Body}
 	}
+	x.xxx_hidden_Regexp = b.Regexp
 	return m0
 }
 
@@ -1460,7 +1478,7 @@ var File_action_http_proto protoreflect.FileDescriptor
 
 const file_action_http_proto_rawDesc = "" +
 	"\n" +
-	"\x11action_http.proto\x12\x1atsunami_templated_detector\"\xb8\x10\n" +
+	"\x11action_http.proto\x12\x1atsunami_templated_detector\"\xd0\x10\n" +
 	"\n" +
 	"HttpAction\x12I\n" +
 	"\x06method\x18\x01 \x01(\x0e21.tsunami_templated_detector.HttpAction.HttpMethodR\x06method\x12\x10\n" +
@@ -1472,7 +1490,7 @@ const file_action_http_proto_rawDesc = "" +
 	"\n" +
 	"HttpHeader\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value\x1a\x91\v\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value\x1a\xa9\v\n" +
 	"\fHttpResponse\x12\x1f\n" +
 	"\vhttp_status\x18\x01 \x01(\x03R\n" +
 	"httpStatus\x12^\n" +
@@ -1499,11 +1517,12 @@ const file_action_http_proto_rawDesc = "" +
 	"\bpatterns\x18\x01 \x03(\v2;.tsunami_templated_detector.HttpAction.HttpResponse.ExtractR\bpatterns\x1ae\n" +
 	"\n" +
 	"ExtractAny\x12W\n" +
-	"\bpatterns\x18\x01 \x03(\v2;.tsunami_templated_detector.HttpAction.HttpResponse.ExtractR\bpatterns\x1a\xde\x01\n" +
+	"\bpatterns\x18\x01 \x03(\v2;.tsunami_templated_detector.HttpAction.HttpResponse.ExtractR\bpatterns\x1a\xf6\x01\n" +
 	"\vExpectation\x12\x1a\n" +
 	"\bcontains\x18\x01 \x01(\tR\bcontains\x12T\n" +
 	"\x06header\x18\x02 \x01(\v2:.tsunami_templated_detector.HttpAction.HttpResponse.HeaderH\x00R\x06header\x12N\n" +
-	"\x04body\x18\x03 \x01(\v28.tsunami_templated_detector.HttpAction.HttpResponse.BodyH\x00R\x04bodyB\r\n" +
+	"\x04body\x18\x03 \x01(\v28.tsunami_templated_detector.HttpAction.HttpResponse.BodyH\x00R\x04body\x12\x16\n" +
+	"\x06regexp\x18\x04 \x01(\tR\x06regexpB\r\n" +
 	"\vexpectation\x1al\n" +
 	"\tExpectAny\x12_\n" +
 	"\n" +

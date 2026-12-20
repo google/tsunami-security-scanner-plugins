@@ -57,7 +57,8 @@ message HttpAction {
     }
 
     message Expectation {
-      // The value to expect in the response.
+      // The exact substring to expect in the response. Mutually exclusive with
+      // `regexp`.
       string contains = 1;
 
       // Where to expect the value.
@@ -65,6 +66,11 @@ message HttpAction {
         Header header = 2;
         Body body = 3;
       }
+
+      // The RE2-compatible regular expression to match against the response
+      // (unanchored partial match; use ^/$ to anchor). Mutually exclusive with
+      // `contains`.
+      string regexp = 4;
     }
 
     message ExpectAny {

@@ -1085,6 +1085,275 @@ public final class HttpActionRunnerTest {
   }
 
   @Test
+  public void allExpectationsWithRegexpMet_returnsTrue() throws InterruptedException {
+    PluginAction action =
+        PluginAction.newBuilder()
+            .setName("action")
+            .setHttpRequest(
+                HttpAction.newBuilder()
+                    .setMethod(HttpAction.HttpMethod.GET)
+                    .addUri("/")
+                    .setResponse(
+                        HttpAction.HttpResponse.newBuilder()
+                            .setExpectAll(
+                                HttpAction.HttpResponse.ExpectAll.newBuilder()
+                                    .addConditions(
+                                        HttpAction.HttpResponse.Expectation.newBuilder()
+                                            .setRegexp("\"success\"\\s*:\\s*true")
+                                            .setBody(
+                                                HttpAction.HttpResponse.Body.getDefaultInstance()))
+                                    .addConditions(
+                                        HttpAction.HttpResponse.Expectation.newBuilder()
+                                            .setContains("\"task_id\":")
+                                            .setBody(
+                                                HttpAction.HttpResponse.Body.getDefaultInstance()))
+                                    .addConditions(
+                                        HttpAction.HttpResponse.Expectation.newBuilder()
+                                            .setRegexp("^value2:[a-z]+$")
+                                            .setHeader(
+                                                HttpAction.HttpResponse.Header.newBuilder()
+                                                    .setName("custom-header"))))))
+            .build();
+
+    this.mockWebServer.enqueue(
+        new MockResponse()
+            .setResponseCode(200)
+            .addHeader("custom-header", "value2:123")
+            .addHeader("custom-header", "value2:true")
+            .setBody("{\"success\" : true, \"task_id\":\"abc\"}"));
+    var result = runner.run(this.service, action, this.environment);
+
+    assertThat(result).isTrue();
+    assertThat(this.mockWebServer.getRequestCount()).isEqualTo(1);
+  }
+
+  @Test
+  public void allExpectationsWithRegexpNotMet_returnsFalse() throws InterruptedException {
+    PluginAction action =
+        PluginAction.newBuilder()
+            .setName("action")
+            .setHttpRequest(
+                HttpAction.newBuilder()
+                    .setMethod(HttpAction.HttpMethod.GET)
+                    .addUri("/")
+                    .setResponse(
+                        HttpAction.HttpResponse.newBuilder()
+                            .setExpectAll(
+                                HttpAction.HttpResponse.ExpectAll.newBuilder()
+                                    .addConditions(
+                                        HttpAction.HttpResponse.Expectation.newBuilder()
+                                            .setRegexp("\"success\"\\s*:\\s*true")
+                                            .setBody(
+                                                HttpAction.HttpResponse.Body
+                                                    .getDefaultInstance())))))
+            .build();
+
+    this.mockWebServer.enqueue(
+        new MockResponse().setResponseCode(200).setBody("{\"success\": false}"));
+    var result = runner.run(this.service, action, this.environment);
+
+    assertThat(result).isFalse();
+    assertThat(this.mockWebServer.getRequestCount()).isEqualTo(1);
+  }
+
+  @Test
+  public void anyExpectationsWithRegexpMet_returnsTrue() throws InterruptedException {
+    PluginAction action =
+        PluginAction.newBuilder()
+            .setName("action")
+            .setHttpRequest(
+                HttpAction.newBuilder()
+                    .setMethod(HttpAction.HttpMethod.GET)
+                    .addUri("/")
+                    .setResponse(
+                        HttpAction.HttpResponse.newBuilder()
+                            .setExpectAny(
+                                HttpAction.HttpResponse.ExpectAny.newBuilder()
+                                    .addConditions(
+                                        HttpAction.HttpResponse.Expectation.newBuilder()
+                                            .setRegexp("value1:\\d+")
+                                            .setBody(
+                                                HttpAction.HttpResponse.Body.getDefaultInstance()))
+                                    .addConditions(
+                                        HttpAction.HttpResponse.Expectation.newBuilder()
+                                            .setRegexp("value2:\\d+")
+                                            .setHeader(
+                                                HttpAction.HttpResponse.Header.newBuilder()
+                                                    .setName("custom-header"))))))
+            .build();
+
+    this.mockWebServer.enqueue(
+        new MockResponse()
+            .setResponseCode(200)
+            .setHeader("custom-header", "value2:42")
+            .setBody("value1:none"));
+    var result = runner.run(this.service, action, this.environment);
+
+    assertThat(result).isTrue();
+    assertThat(this.mockWebServer.getRequestCount()).isEqualTo(1);
+  }
+
+  @Test
+  public void expectationWithRegexpSubstitution_returnsTrue() throws InterruptedException {
+    PluginAction action =
+        PluginAction.newBuilder()
+            .setName("action")
+            .setHttpRequest(
+                HttpAction.newBuilder()
+                    .setMethod(HttpAction.HttpMethod.GET)
+                    .addUri("/")
+                    .setResponse(
+                        HttpAction.HttpResponse.newBuilder()
+                            .setExpectAll(
+                                HttpAction.HttpResponse.ExpectAll.newBuilder()
+                                    .addConditions(
+                                        HttpAction.HttpResponse.Expectation.newBuilder()
+                                            .setRegexp("\"{{ key }}\"\\s*:\\s*\\d+")
+                                            .setBody(
+                                                HttpAction.HttpResponse.Body
+                                                    .getDefaultInstance())))))
+            .build();
+
+    this.mockWebServer.enqueue(
+        new MockResponse().setResponseCode(200).setBody("{\"task_id\": 12345}"));
+    this.environment.set("key", "task_id");
+    var result = runner.run(this.service, action, this.environment);
+
+    assertThat(result).isTrue();
+    assertThat(this.mockWebServer.getRequestCount()).isEqualTo(1);
+  }
+
+  @Test
+  public void headerExpectationMissingHeader_returnsFalseEvenForWildcardRegexpOrEmptyContains() {
+    PluginAction regexpAction =
+        PluginAction.newBuilder()
+            .setName("action_regexp")
+            .setHttpRequest(
+                HttpAction.newBuilder()
+                    .setMethod(HttpAction.HttpMethod.GET)
+                    .addUri("/")
+                    .setResponse(
+                        HttpAction.HttpResponse.newBuilder()
+                            .setExpectAll(
+                                HttpAction.HttpResponse.ExpectAll.newBuilder()
+                                    .addConditions(
+                                        HttpAction.HttpResponse.Expectation.newBuilder()
+                                            .setRegexp(".*")
+                                            .setHeader(
+                                                HttpAction.HttpResponse.Header.newBuilder()
+                                                    .setName("X-Missing"))))))
+            .build();
+    PluginAction emptyContainsAction =
+        PluginAction.newBuilder()
+            .setName("action_empty_contains")
+            .setHttpRequest(
+                HttpAction.newBuilder()
+                    .setMethod(HttpAction.HttpMethod.GET)
+                    .addUri("/")
+                    .setResponse(
+                        HttpAction.HttpResponse.newBuilder()
+                            .setExpectAll(
+                                HttpAction.HttpResponse.ExpectAll.newBuilder()
+                                    .addConditions(
+                                        HttpAction.HttpResponse.Expectation.newBuilder()
+                                            .setContains("")
+                                            .setHeader(
+                                                HttpAction.HttpResponse.Header.newBuilder()
+                                                    .setName("X-Missing"))))))
+            .build();
+
+    this.mockWebServer.enqueue(new MockResponse().setResponseCode(200));
+    this.mockWebServer.enqueue(new MockResponse().setResponseCode(200));
+
+    assertThat(runner.run(this.service, regexpAction, this.environment)).isFalse();
+    assertThat(runner.run(this.service, emptyContainsAction, this.environment)).isFalse();
+  }
+
+  @Test
+  public void expectationWithBothContainsAndRegexp_throwsIllegalArgumentException() {
+    PluginAction action =
+        PluginAction.newBuilder()
+            .setName("action")
+            .setHttpRequest(
+                HttpAction.newBuilder()
+                    .setMethod(HttpAction.HttpMethod.GET)
+                    .addUri("/")
+                    .setResponse(
+                        HttpAction.HttpResponse.newBuilder()
+                            .setExpectAll(
+                                HttpAction.HttpResponse.ExpectAll.newBuilder()
+                                    .addConditions(
+                                        HttpAction.HttpResponse.Expectation.newBuilder()
+                                            .setContains("foo")
+                                            .setRegexp("bar")
+                                            .setBody(
+                                                HttpAction.HttpResponse.Body
+                                                    .getDefaultInstance())))))
+            .build();
+
+    this.mockWebServer.enqueue(new MockResponse().setResponseCode(200).setBody("foobar"));
+
+    assertThrows(
+        IllegalArgumentException.class, () -> runner.run(this.service, action, this.environment));
+  }
+
+  @Test
+  public void expectationWithInvalidRegexp_throwsPatternSyntaxException() {
+    PluginAction action =
+        PluginAction.newBuilder()
+            .setName("action")
+            .setHttpRequest(
+                HttpAction.newBuilder()
+                    .setMethod(HttpAction.HttpMethod.GET)
+                    .addUri("/")
+                    .setResponse(
+                        HttpAction.HttpResponse.newBuilder()
+                            .setExpectAny(
+                                HttpAction.HttpResponse.ExpectAny.newBuilder()
+                                    .addConditions(
+                                        HttpAction.HttpResponse.Expectation.newBuilder()
+                                            .setRegexp("value1:([a-z]+")
+                                            .setHeader(
+                                                HttpAction.HttpResponse.Header.newBuilder()
+                                                    .setName("X-Missing"))))))
+            .build();
+
+    this.mockWebServer.enqueue(new MockResponse().setResponseCode(200));
+
+    assertThrows(
+        com.google.re2j.PatternSyntaxException.class,
+        () -> runner.run(this.service, action, this.environment));
+  }
+
+  @Test
+  public void expectationWithRe2SyntaxNamedGroup_returnsTrue() throws InterruptedException {
+    PluginAction action =
+        PluginAction.newBuilder()
+            .setName("action")
+            .setHttpRequest(
+                HttpAction.newBuilder()
+                    .setMethod(HttpAction.HttpMethod.GET)
+                    .addUri("/")
+                    .setResponse(
+                        HttpAction.HttpResponse.newBuilder()
+                            .setExpectAll(
+                                HttpAction.HttpResponse.ExpectAll.newBuilder()
+                                    .addConditions(
+                                        HttpAction.HttpResponse.Expectation.newBuilder()
+                                            .setRegexp("(?P<status>ok|ready)")
+                                            .setBody(
+                                                HttpAction.HttpResponse.Body
+                                                    .getDefaultInstance())))))
+            .build();
+
+    this.mockWebServer.enqueue(new MockResponse().setResponseCode(200).setBody("state=ready"));
+    var result = runner.run(this.service, action, this.environment);
+
+    assertThat(result).isTrue();
+    assertThat(this.mockWebServer.getRequestCount()).isEqualTo(1);
+  }
+
+  @Test
   public void extractionWithInvalidRegexp_throwsPatternSyntaxException() {
     PluginAction action =
         PluginAction.newBuilder()

@@ -29,6 +29,7 @@ dependencies {
 
     implementation "io.grpc:protoc-gen-grpc-java:1.72.0"
     implementation "com.google.protobuf:protobuf-java:3.25.5"
+    implementation "com.google.re2j:re2j:1.8"
     implementation "org.jspecify:jspecify:1.0.0"
 
     testImplementation "com.google.truth:truth:1.4.4"
