@@ -1,0 +1,166 @@
+# proto-file: proto/templated_plugin.proto
+# proto-message: TemplatedPlugin
+
+###############
+# PLUGIN INFO #
+###############
+
+info: {
+  type: VULN_DETECTION
+  name: "Weaviate_ExposedRestApi"
+  author: "mangeshwalsane2-hash"
+  version: "1.0"
+}
+
+finding: {
+  main_id: {
+    publisher: "GOOGLE"
+    value: "WEAVIATE_EXPOSED_REST_API"
+  }
+  severity: CRITICAL
+  title: "Exposed Weaviate REST API"
+  description:
+    "The Weaviate vector database instance exposes its REST API without "
+    "authentication (for example, with AUTHENTICATION_ANONYMOUS_ACCESS_ENABLED=true "
+    "and no restricting authorization policy). An unauthenticated remote attacker "
+    "can fingerprint the instance via /v1/meta, introspect collection schemas via "
+    "/v1/schema, inspect cluster node status via /v1/nodes, and, unless restricted "
+    "by authorization controls, dump stored documents and vector embeddings or "
+    "poison and delete collections and objects via /v1/objects, /v1/schema, and "
+    "/v1/graphql."
+  recommendation:
+    "Disable anonymous access by setting AUTHENTICATION_ANONYMOUS_ACCESS_ENABLED=false "
+    "and enable API key authentication (AUTHENTICATION_APIKEY_ENABLED=true) or OpenID "
+    "Connect (AUTHENTICATION_OIDC_ENABLED=true), paired with Role-Based Access Control "
+    "(AUTHORIZATION_RBAC_ENABLED=true). Upgrading Weaviate alone does not remediate "
+    "this exposure because anonymous access is controlled by deployment configuration "
+    "across all self-hosted versions. Restrict network access to the Weaviate HTTP "
+    "(default 8080) and gRPC (default 50051) ports using firewalls, private networks, "
+    "or an authenticating reverse proxy. See "
+    "https://weaviate.io/developers/weaviate/configuration/authentication for details."
+}
+
+config: {}
+
+###########
+# ACTIONS #
+###########
+
+# Weaviate is a headless API server whose root path (GET /) issues a 301 redirect
+# to /v1 regardless of authentication state. Fingerprint directly via the read-only
+# GET /v1/meta endpoint, which returns Weaviate-specific JSON metadata when
+# anonymous access is enabled and returns 401 Unauthorized when API key or OIDC
+# authentication is enforced.
+actions: {
+  name: "fingerprint_weaviate"
+  action_phase: ACTION_PHASE_FINGERPRINT
+  http_request: {
+    method: GET
+    uri: "/v1/meta"
+    client_options: {
+      disable_follow_redirects: true
+    }
+    response: {
+      http_status: 200
+      expect_all: {
+        conditions: [
+          { header: { name: "Content-Type" } contains: "application/json" },
+          { body: {} contains: "\"hostname\"" },
+          { body: {} contains: "\"modules\"" },
+          { body: {} contains: "\"version\"" }
+        ]
+      }
+      extract_all: {
+        patterns: [
+          {
+            variable_name: "weaviate_version"
+            regexp: "\"version\"\\s*:\\s*\"([0-9]+\\.[0-9]+[^\"]*)\""
+            from_body: {}
+          }
+        ]
+      }
+    }
+  }
+}
+
+# Confirm unauthenticated read-only schema introspection returns a JSON "classes"
+# array without querying or mutating stored vector objects. Instances enforcing
+# API key / OIDC authentication return 401; populated instances restricting
+# anonymous access via adminlist return {"classes":null}, which does not match.
+actions: {
+  name: "check_unauthenticated_schema"
+  action_phase: ACTION_PHASE_DETECTION
+  http_request: {
+    method: GET
+    uri: "/v1/schema"
+    client_options: {
+      disable_follow_redirects: true
+    }
+    response: {
+      http_status: 200
+      expect_all: {
+        conditions: [
+          { header: { name: "Content-Type" } contains: "application/json" }
+        ]
+      }
+      extract_all: {
+        patterns: [
+          {
+            variable_name: "schema_classes_array"
+            regexp: "\"classes\"\\s*:\\s*(\\[)"
+            from_body: {}
+          }
+        ]
+      }
+    }
+  }
+}
+
+# Confirm unauthenticated access to the read-only Node Status API (/v1/nodes,
+# available since Weaviate v1.16) without querying or mutating vector objects.
+# This prevents false positives on empty instances configured with
+# AUTHENTICATION_ANONYMOUS_ACCESS_ENABLED=true and AUTHORIZATION_ADMINLIST_ENABLED=true
+# (where GET /v1/schema returns {"classes":[]} on an empty database, whereas
+# GET /v1/nodes returns 403 Forbidden).
+actions: {
+  name: "check_unauthenticated_nodes"
+  action_phase: ACTION_PHASE_DETECTION
+  http_request: {
+    method: GET
+    uri: "/v1/nodes"
+    client_options: {
+      disable_follow_redirects: true
+    }
+    response: {
+      http_status: 200
+      expect_all: {
+        conditions: [
+          { header: { name: "Content-Type" } contains: "application/json" },
+          { body: {} contains: "\"status\"" },
+          { body: {} contains: "\"version\"" }
+        ]
+      }
+      extract_all: {
+        patterns: [
+          {
+            variable_name: "nodes_array"
+            regexp: "\"nodes\"\\s*:\\s*(\\[)"
+            from_body: {}
+          }
+        ]
+      }
+    }
+  }
+}
+
+#############
+# WORKFLOWS #
+#############
+
+workflows: {
+  actions: [
+    "fingerprint_weaviate",
+    "check_unauthenticated_schema",
+    "check_unauthenticated_nodes"
+  ]
+}
