@@ -50,10 +50,10 @@ config: {}
 # to /v1 regardless of authentication state. Fingerprint directly via the read-only
 # GET /v1/meta endpoint, which returns Weaviate-specific JSON metadata when
 # anonymous access is enabled and returns 401 Unauthorized when API key or OIDC
-# authentication is enforced.
+# authentication is enforced. Omit hostname matching because REDACT_INTERNALS=true
+# omits the hostname field in upstream Weaviate.
 actions: {
   name: "fingerprint_weaviate"
-  action_phase: ACTION_PHASE_FINGERPRINT
   http_request: {
     method: GET
     uri: "/v1/meta"
@@ -65,18 +65,8 @@ actions: {
       expect_all: {
         conditions: [
           { header: { name: "Content-Type" } contains: "application/json" },
-          { body: {} contains: "\"hostname\"" },
           { body: {} contains: "\"modules\"" },
-          { body: {} contains: "\"version\"" }
-        ]
-      }
-      extract_all: {
-        patterns: [
-          {
-            variable_name: "weaviate_version"
-            regexp: "\"version\"\\s*:\\s*\"([0-9]+\\.[0-9]+[^\"]*)\""
-            from_body: {}
-          }
+          { body: {} regexp: "\"version\"\\s*:\\s*\"[0-9]+\\.[0-9]+[^\"]*\"" }
         ]
       }
     }
@@ -89,7 +79,6 @@ actions: {
 # anonymous access via adminlist return {"classes":null}, which does not match.
 actions: {
   name: "check_unauthenticated_schema"
-  action_phase: ACTION_PHASE_DETECTION
   http_request: {
     method: GET
     uri: "/v1/schema"
@@ -100,16 +89,8 @@ actions: {
       http_status: 200
       expect_all: {
         conditions: [
-          { header: { name: "Content-Type" } contains: "application/json" }
-        ]
-      }
-      extract_all: {
-        patterns: [
-          {
-            variable_name: "schema_classes_array"
-            regexp: "\"classes\"\\s*:\\s*(\\[)"
-            from_body: {}
-          }
+          { header: { name: "Content-Type" } contains: "application/json" },
+          { body: {} regexp: "\"classes\"\\s*:\\s*\\[" }
         ]
       }
     }
@@ -124,7 +105,6 @@ actions: {
 # GET /v1/nodes returns 403 Forbidden).
 actions: {
   name: "check_unauthenticated_nodes"
-  action_phase: ACTION_PHASE_DETECTION
   http_request: {
     method: GET
     uri: "/v1/nodes"
@@ -137,16 +117,8 @@ actions: {
         conditions: [
           { header: { name: "Content-Type" } contains: "application/json" },
           { body: {} contains: "\"status\"" },
-          { body: {} contains: "\"version\"" }
-        ]
-      }
-      extract_all: {
-        patterns: [
-          {
-            variable_name: "nodes_array"
-            regexp: "\"nodes\"\\s*:\\s*(\\[)"
-            from_body: {}
-          }
+          { body: {} contains: "\"version\"" },
+          { body: {} regexp: "\"nodes\"\\s*:\\s*\\[" }
         ]
       }
     }

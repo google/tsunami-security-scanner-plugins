@@ -92,6 +92,49 @@ tests: {
 }
 
 tests: {
+  name: "whenVulnerableWithRedactedHostname_returnsTrue"
+  expect_vulnerability: true
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/v1/meta"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+        body_content: "{\"modules\":{},\"version\":\"1.41.3\"}"
+      },
+      {
+        uri: "/v1/schema"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+        body_content: "{\"classes\":[]}"
+      },
+      {
+        uri: "/v1/nodes"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+        body_content: "{\"nodes\":[{\"name\":\"node1\",\"status\":\"HEALTHY\",\"version\":\"1.41.3\"}]}"
+      }
+    ]
+  }
+}
+
+tests: {
   name: "whenApiKeyAuthEnforced_returnsFalse"
   expect_vulnerability: false
 
