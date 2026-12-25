@@ -1,0 +1,121 @@
+# proto-file: proto/templated_plugin.proto
+# proto-message: TemplatedPlugin
+
+###############
+# PLUGIN INFO #
+###############
+
+info: {
+  type: VULN_DETECTION
+  name: "Feast_gRPC_CVE_2026_56121"
+  author: "yeddala"
+  version: "1.2"
+}
+
+finding: {
+  main_id: {
+    publisher: "GOOGLE"
+    value: "CVE-2026-56121"
+  }
+  severity: CRITICAL
+  title: "Feast Registry Server - Unsafe Deserialization via gRPC (CVE-2026-56121)"
+  description: "Feast versions prior to 0.63.0 contain an unsafe deserialization flaw in the registry server gRPC interface where unauthenticated requests can trigger deserialization of user-defined function data prior to authorization checks, leading to remote code execution."
+  recommendation: "Upgrade Feast to version 0.63.0 or later, restrict network access to the registry gRPC port, and enforce authentication and authorization controls."
+  related_id: {
+    publisher: "CVE"
+    value: "CVE-2026-56121"
+  }
+}
+
+config: {}
+
+###########
+# ACTIONS #
+###########
+
+actions: {
+  name: "fingerprint_grpc_server"
+  action_phase: ACTION_PHASE_FINGERPRINT
+  grpc_request: {
+    full_method: [
+      "tsunami.nonexistent.ProbeService/DoesNotExist"
+    ]
+    client_options: {
+      require_grpc_candidate: true
+      candidate_ports: [6570]
+    }
+    response: {
+      status_codes: [UNIMPLEMENTED]
+    }
+  }
+}
+
+actions: {
+  name: "fingerprint_feast_registry"
+  action_phase: ACTION_PHASE_FINGERPRINT
+  grpc_request: {
+    full_method: [
+      "feast.registry.RegistryServer/ListProjects",
+      "feast.registry.RegistryServer/ListEntities",
+      "feast.registry.RegistryServer/ListFeatureViews",
+      "feast.registry.RegistryServer/Proto",
+      "feast.core.RegistryServer/ListProjects"
+    ]
+    client_options: {
+      require_grpc_candidate: true
+      candidate_ports: [6570]
+    }
+    response: {
+      status_codes: [
+        OK,
+        INVALID_ARGUMENT,
+        NOT_FOUND,
+        FAILED_PRECONDITION,
+        UNAUTHENTICATED,
+        PERMISSION_DENIED
+      ]
+    }
+  }
+}
+
+actions: {
+  name: "check_feast_vulnerable_schema"
+  action_phase: ACTION_PHASE_DETECTION
+  grpc_request: {
+    reflection_query: {
+      file_by_filename: "feast/core/OnDemandFeatureView.proto"
+    }
+    client_options: {
+      require_grpc_candidate: true
+      candidate_ports: [6570]
+    }
+    response: {
+      status_codes: [OK]
+      expect_all: {
+        conditions: [
+          {
+            body: {}
+            contains: "field: feast.core.OnDemandFeatureViewSpec.user_defined_function\n"
+          },
+          {
+            body: {}
+            contains: "field: feast.core.OnDemandFeatureViewSpec.org\n"
+            negate: true
+          }
+        ]
+      }
+    }
+  }
+}
+
+#############
+# WORKFLOWS #
+#############
+
+workflows: {
+  actions: [
+    "fingerprint_grpc_server",
+    "fingerprint_feast_registry",
+    "check_feast_vulnerable_schema"
+  ]
+}
