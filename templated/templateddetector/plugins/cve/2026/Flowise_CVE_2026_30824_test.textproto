@@ -1,0 +1,73 @@
+# proto-file: proto/templated_plugin_tests.proto
+# proto-message: TemplatedPluginTests
+
+config: {
+  tested_plugin: "Flowise_CVE_2026_30824"
+}
+
+########
+# TESTS #
+########
+
+tests: {
+  name: "whenVulnerable_returnsTrue"
+  expect_vulnerability: true
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/"
+        status: 200
+        body_content: "<html lang=\"en\"><head><title>Flowise - Build AI Agents, Visually</title></head><body></body></html>"
+      },
+      {
+        uri: "/api/v1/nvidia-nim/"
+        status: 200
+        body_content: "<html lang=\"en\"><head><title>Flowise - Build AI Agents, Visually</title><meta name=\"author\" content=\"FlowiseAI\" /></head><body></body></html>"
+      },
+      {
+        uri: "/api/v1/nvidia-nim/get-token"
+        status: 500
+        headers: [
+          { name: "Content-Type" value: "application/json; charset=utf-8" }
+        ]
+        body_content: "{\"statusCode\":500,\"success\":false,\"message\":\"Hostname/IP does not match certificate's altnames: Host: nts.ngc.nvidia.com. is not in the cert's altnames: DNS:sts.api.nvidia.com\",\"stack\":{}}"
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenPatched_returnsFalse"
+  expect_vulnerability: false
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/"
+        status: 200
+        body_content: "<html lang=\"en\"><head><title>Flowise - Build AI Agents, Visually</title></head><body></body></html>"
+      },
+      {
+        uri: "/api/v1/nvidia-nim/"
+        status: 401
+        headers: [
+          { name: "Content-Type" value: "application/json; charset=utf-8" }
+        ]
+        body_content: "{\"error\":\"Unauthorized Access\"}"
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenNotFlowise_returnsFalse"
+  expect_vulnerability: false
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "TSUNAMI_MAGIC_ANY_URI"
+        status: 200
+        body_content: "Hello world"
+      }
+    ]
+  }
+}
