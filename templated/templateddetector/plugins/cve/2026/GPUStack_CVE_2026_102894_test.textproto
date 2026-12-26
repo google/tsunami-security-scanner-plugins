@@ -1,0 +1,90 @@
+# proto-file: proto/templated_plugin_tests.proto
+# proto-message: TemplatedPluginTests
+
+config: {
+  tested_plugin: "GPUStack_CVE_2026_102894"
+}
+
+#########
+# TESTS #
+#########
+
+tests: {
+  name: "whenVulnerable_returnsTrue"
+  expect_vulnerability: true
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/auth/saml/callback"
+        status: 200
+        condition: {
+          request_type: POST
+        }
+        headers: [
+          { name: "Set-Cookie" value: "gpustack_session=mock_session_token_abc123; Path=/;" },
+          { name: "Content-Type" value: "application/json" }
+        ]
+        body_content: "{\"access_token\":\"mock_session_token_abc123\",\"token_type\":\"bearer\"}"
+      },
+      {
+        uri: "/"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        headers: [
+          { name: "Server" value: "istio-envoy" }
+        ]
+        body_content: "<html><head><link rel=\"icon\" href=\"/favicon.ico\"></head><body><div id=\"root\"></div></body></html>"
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenNotVulnerable_returnsFalse"
+  expect_vulnerability: false
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/auth/saml/callback"
+        status: 400
+        condition: {
+          request_type: POST
+        }
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+        body_content: "{\"code\":400,\"reason\":\"Bad Request\",\"message\":\"Invalid SAML response signature\"}"
+      },
+      {
+        uri: "/"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        headers: [
+          { name: "Server" value: "istio-envoy" }
+        ]
+        body_content: "<html><head><link rel=\"icon\" href=\"/favicon.ico\"></head><body><div id=\"root\"></div></body></html>"
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenNotGPUStack_returnsFalse"
+  expect_vulnerability: false
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "TSUNAMI_MAGIC_ANY_URI"
+        status: 404
+        body_content: "Not Found"
+      }
+    ]
+  }
+}
