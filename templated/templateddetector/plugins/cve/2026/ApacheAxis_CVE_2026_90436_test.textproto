@@ -1,0 +1,158 @@
+# proto-file: proto/templated_plugin_tests.proto
+# proto-message: TemplatedPluginTests
+
+config: {
+  tested_plugin: "ApacheAxis_CVE_2026_90436"
+}
+
+#########
+# TESTS #
+#########
+
+tests: {
+  name: "whenVersion14ViaRootServices_returnsTrue"
+  expect_vulnerability: true
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/services"
+        status: 200
+        body_content: "<h2>And now... Some Services</h2>"
+        condition: {
+          request_type: GET
+        }
+      },
+      {
+        uri: "/services/Version?method=getVersion"
+        status: 200
+        body_content:
+          "<getVersionReturn xsi:type=\"xsd:string\">Apache Axis version: 1.4\n"
+          "Built on Apr 22, 2006 (06:55:48 PDT)</getVersionReturn>"
+        condition: {
+          request_type: GET
+        }
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenVersion14ViaAxisPrefix_returnsTrue"
+  expect_vulnerability: true
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/axis/services"
+        status: 200
+        body_content: "<html><body>And now... Some Services</body></html>"
+        condition: {
+          request_type: GET
+        }
+      },
+      {
+        uri: "/axis/services/Version?method=getVersion"
+        status: 200
+        body_content:
+          "<getVersionReturn xsi:type=\"xsd:string\">Apache Axis version: 1.4\n"
+          "Built on Apr 22, 2006 (06:55:48 PDT)</getVersionReturn>"
+        condition: {
+          request_type: GET
+        }
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenVersion121ViaAxisServlet_returnsTrue"
+  expect_vulnerability: true
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/axis/servlet/AxisServlet"
+        status: 200
+        body_content: "<html><body>Apache-Axis</body></html>"
+        condition: {
+          request_type: GET
+        }
+      },
+      {
+        uri: "/axis/services/Version?method=getVersion"
+        status: 200
+        body_content: "<getVersionReturn>Apache Axis version: 1.2.1</getVersionReturn>"
+        condition: {
+          request_type: GET
+        }
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenVersion141Snapshot_returnsFalse"
+  expect_vulnerability: false
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/services"
+        status: 200
+        body_content: "<h2>And now... Some Services</h2>"
+        condition: {
+          request_type: GET
+        }
+      },
+      {
+        uri: "/services/Version?method=getVersion"
+        status: 200
+        body_content:
+          "<getVersionReturn xsi:type=\"xsd:string\">Apache Axis version: 1.4.1-SNAPSHOT\n"
+          "Built on Dec 22, 2026 (04:51:39 UTC)</getVersionReturn>"
+        condition: {
+          request_type: GET
+        }
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenVersionServiceDisabled_returnsFalse"
+  expect_vulnerability: false
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/services"
+        status: 200
+        body_content: "<h2>And now... Some Services</h2>"
+        condition: {
+          request_type: GET
+        }
+      },
+      {
+        uri: "/services/Version?method=getVersion"
+        status: 404
+        body_content: "Not Found"
+        condition: {
+          request_type: GET
+        }
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenAxisNotPresent_returnsFalse"
+  expect_vulnerability: false
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/axis/services"
+        status: 404
+        body_content: "Not Found"
+        condition: {
+          request_type: GET
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,97 @@
+# proto-file: proto/templated_plugin.proto
+# proto-message: TemplatedPlugin
+
+###############
+# PLUGIN INFO #
+###############
+
+info: {
+  type: VULN_DETECTION
+  name: "ApacheAxis_CVE_2026_90436"
+  author: "dyeddala"
+  version: "1.0"
+}
+
+finding: {
+  main_id: {
+    publisher: "GOOGLE"
+    value: "CVE-2026-90436"
+  }
+  severity: CRITICAL
+  title: "Apache Axis - Insecure Deserialization (CVE-2026-90436)"
+  description: "Apache Axis 1.x through 1.4 deserializes inbound SOAP faults containing <detail><exceptionName> prior to service-handler checks, allowing unauthenticated remote class instantiation and potential code execution. Note that this plugin detects affected versions (1.0 through 1.4) via the Axis Version service and cannot detect backported patches or instances where the Version service is disabled."
+  recommendation: "Migrate to a supported SOAP engine such as Apache Axis 2/Java, or apply the vendor patch (commit 41f3b4e8d04e310ca81f86b92630ab2c11d608bd)."
+  related_id: {
+    publisher: "CVE"
+    value: "CVE-2026-90436"
+  }
+}
+
+config: {}
+
+###########
+# ACTIONS #
+###########
+
+actions: {
+  name: "fingerprint_apache_axis"
+  http_request: {
+    method: GET
+    uri: [
+      "/axis/services",
+      "/axis/servlet/AxisServlet",
+      "/services"
+    ]
+    response: {
+      http_status: 200
+      expect_any: {
+        conditions: [
+          { body: {} contains: "And now... Some Services" },
+          { body: {} contains: "Apache-Axis" },
+          { body: {} contains: "AdminService" },
+          { header: { name: "Server" } contains: "Apache-Axis" }
+        ]
+      }
+    }
+  }
+}
+
+actions: {
+  name: "check_axis_version"
+  http_request: {
+    method: GET
+    uri: [
+      "/axis/services/Version?method=getVersion",
+      "/services/Version?method=getVersion"
+    ]
+    response: {
+      http_status: 200
+      expect_all: {
+        conditions: [
+          { body: {} contains: "getVersionReturn" },
+          { body: {} contains: "Apache Axis version:" }
+        ]
+      }
+      extract_all: {
+        patterns: [
+          {
+            variable_name: "AXIS_VERSION"
+            regexp: "Apache Axis version:\\s*(1\\.(?:[0-3](?:[.\\-A-Za-z][.\\-A-Za-z0-9]*)?|4(?:\\.0)?))(?:\\s|<|$)"
+            from_body: {}
+          }
+        ]
+      }
+    }
+  }
+}
+
+#############
+# WORKFLOWS #
+#############
+
+workflows: {
+  actions: [
+    "fingerprint_apache_axis",
+    "check_axis_version"
+  ]
+}
