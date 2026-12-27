@@ -255,4 +255,28 @@ public final class NcrackCredentialTesterTest {
 
     assertThat(tester.canAccept(networkService)).isFalse();
   }
+
+  @Test
+  public void canAccept_whenNetbiosSsnService_returnsFalse() {
+    NetworkService networkService =
+        NetworkService.newBuilder()
+            .setNetworkEndpoint(forIpAndPort("1.1.1.1", 139))
+            .setTransportProtocol(TransportProtocol.TCP)
+            .setServiceName("netbios-ssn")
+            .build();
+
+    assertThat(tester.canAccept(networkService)).isFalse();
+  }
+
+  @Test
+  public void canAccept_whenMicrosoftDsService_returnsFalse() {
+    NetworkService networkService =
+        NetworkService.newBuilder()
+            .setNetworkEndpoint(forIpAndPort("1.1.1.1", 445))
+            .setTransportProtocol(TransportProtocol.TCP)
+            .setServiceName("microsoft-ds")
+            .build();
+
+    assertThat(tester.canAccept(networkService)).isFalse();
+  }
 }

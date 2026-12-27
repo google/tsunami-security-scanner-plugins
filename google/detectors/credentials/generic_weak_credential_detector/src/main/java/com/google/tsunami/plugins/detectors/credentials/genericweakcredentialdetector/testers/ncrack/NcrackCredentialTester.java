@@ -68,8 +68,6 @@ public final class NcrackCredentialTester extends CredentialTester {
           .put("pop3", TargetService.POP3)
           .put("imap", TargetService.IMAP)
           .put("cvspserver", TargetService.CVS)
-          .put("netbios-ssn", TargetService.SMB)
-          .put("microsoft-ds", TargetService.SMB2)
           .put("vnc", TargetService.VNC)
           .put("sip", TargetService.SIP)
           .put("redis", TargetService.REDIS)
