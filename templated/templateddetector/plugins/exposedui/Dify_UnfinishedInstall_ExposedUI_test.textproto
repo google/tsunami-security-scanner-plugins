@@ -1,0 +1,242 @@
+# proto-file: proto/templated_plugin_tests.proto
+# proto-message: TemplatedPluginTests
+
+config: {
+  tested_plugin: "Dify_UnfinishedInstall_ExposedUI"
+}
+
+tests: {
+  name: "whenVulnerable_returnsTrue"
+  expect_vulnerability: true
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        body_content: "<!DOCTYPE html><html lang=\"en-US\" data-api-prefix=\"/console/api\"><head><title>Setting up an admin account - Dify</title></head><body></body></html>"
+        headers: [
+          { name: "Content-Type" value: "text/html; charset=utf-8" }
+        ]
+      },
+      {
+        uri: "/console/api/setup"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        body_content: "{\"step\":\"not_started\",\"setup_at\":null}"
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+      },
+      {
+        uri: "/console/api/init"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        body_content: "{\"status\":\"finished\"}"
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenVulnerableViaInstallFallbackAndLegacyTitle_returnsTrue"
+  expect_vulnerability: true
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/"
+        status: 404
+        condition: {
+          request_type: GET
+        }
+        body_content: "Not Found"
+        headers: [
+          { name: "Content-Type" value: "text/plain; charset=utf-8" }
+        ]
+      },
+      {
+        uri: "/install"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        body_content: "<!DOCTYPE html><html><head><title>Dify</title></head><body></body></html>"
+        headers: [
+          { name: "Content-Type" value: "text/html; charset=utf-8" }
+        ]
+      },
+      {
+        uri: "/console/api/setup"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        body_content: "{\"step\": \"not_started\"}"
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+      },
+      {
+        uri: "/console/api/init"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        body_content: "{\"status\": \"finished\"}"
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenAlreadyInitialized_returnsFalse"
+  expect_vulnerability: false
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        body_content: "<!DOCTYPE html><html><head><title>Home - Dify</title></head><body></body></html>"
+        headers: [
+          { name: "Content-Type" value: "text/html; charset=utf-8" }
+        ]
+      },
+      {
+        uri: "/console/api/setup"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        body_content: "{\"step\":\"finished\",\"setup_at\":\"2026-12-22T05:39:02\"}"
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenInitPasswordConfigured_returnsFalse"
+  expect_vulnerability: false
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        body_content: "<!DOCTYPE html><html lang=\"en-US\" data-api-prefix=\"/console/api\"><head><title>Setting up an admin account - Dify</title></head><body></body></html>"
+        headers: [
+          { name: "Content-Type" value: "text/html; charset=utf-8" }
+        ]
+      },
+      {
+        uri: "/console/api/setup"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        body_content: "{\"step\":\"not_started\",\"setup_at\":null}"
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+      },
+      {
+        uri: "/console/api/init"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        body_content: "{\"status\":\"not_started\"}"
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenNotDify_returnsFalse"
+  expect_vulnerability: false
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        body_content: "<!DOCTYPE html><html><head><title>Unrelated Application</title></head><body></body></html>"
+        headers: [
+          { name: "Content-Type" value: "text/html; charset=utf-8" }
+        ]
+      },
+      {
+        uri: "/install"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        body_content: "<!DOCTYPE html><html><head><title>Unrelated Installer</title></head><body></body></html>"
+        headers: [
+          { name: "Content-Type" value: "text/html; charset=utf-8" }
+        ]
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenSetupEndpointNotJson_returnsFalse"
+  expect_vulnerability: false
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        body_content: "<!DOCTYPE html><html><head><title>Setting up an admin account - Dify</title></head><body></body></html>"
+        headers: [
+          { name: "Content-Type" value: "text/html; charset=utf-8" }
+        ]
+      },
+      {
+        uri: "/console/api/setup"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        body_content: "{\"step\":\"not_started\"}"
+        headers: [
+          { name: "Content-Type" value: "text/html; charset=utf-8" }
+        ]
+      }
+    ]
+  }
+}

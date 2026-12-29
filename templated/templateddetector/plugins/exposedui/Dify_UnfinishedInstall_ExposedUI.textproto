@@ -1,0 +1,112 @@
+# proto-file: proto/templated_plugin.proto
+# proto-message: TemplatedPlugin
+
+###############
+# PLUGIN INFO #
+###############
+
+info: {
+  type: VULN_DETECTION
+  name: "Dify_UnfinishedInstall_ExposedUI"
+  author: "mangeshwalsane2-hash"
+  version: "1.0"
+}
+
+finding: {
+  main_id: {
+    publisher: "GOOGLE"
+    value: "DIFY_UNFINISHED_INSTALLATION_EXPOSED"
+  }
+  severity: CRITICAL
+  title: "Dify Uninitialized Installation Exposed"
+  description: "A self-hosted Dify instance is exposed with its initial administrator setup incomplete and without INIT_PASSWORD configured. All self-hosted Dify versions (COMMUNITY and ENTERPRISE editions) expose /install and /console/api/setup without authentication during first-time bootstrap, allowing an unauthenticated remote user to register the initial workspace owner account via POST /console/api/setup and gain full administrative control of the instance, including model provider credentials, knowledge bases, workflows, and plugins."
+  recommendation: "Complete the initial administrator setup at /install from a trusted network before exposing Dify, and verify that GET /console/api/setup returns step \"finished\". For new or uninitialized self-hosted deployments, set a strong, non-empty INIT_PASSWORD environment variable (left empty by default in Dify's Docker configuration) so /console/api/setup requires initialization password validation. Upgrading Dify alone does not remediate this issue because first-time bootstrap is intentional across all self-hosted versions. Restrict network access to /install and /console/api/* using a firewall, VPN, or authenticating reverse proxy. If an uninitialized instance was exposed to untrusted networks, audit existing accounts, workspaces, model provider keys, workflows, and installed plugins for unauthorized changes."
+}
+
+config: {}
+
+###########
+# ACTIONS #
+###########
+
+actions: {
+  name: "fingerprint_dify"
+  http_request: {
+    method: GET
+    uri: [
+      "/",
+      "/install"
+    ]
+    response: {
+      http_status: 200
+      expect_any: {
+        conditions: [
+          { body: {} contains: "<title>Dify" },
+          { body: {} contains: " - Dify</title>" }
+        ]
+      }
+    }
+  }
+}
+
+actions: {
+  name: "check_setup_not_started"
+  http_request: {
+    method: GET
+    uri: "/console/api/setup"
+    response: {
+      http_status: 200
+      expect_all: {
+        conditions: [
+          { header: { name: "Content-Type" } contains: "application/json" }
+        ]
+      }
+      extract_all: {
+        patterns: [
+          {
+            variable_name: "setup_step"
+            regexp: "\"step\"\\s*:\\s*\"(not_started)\""
+            from_body: {}
+          }
+        ]
+      }
+    }
+  }
+}
+
+actions: {
+  name: "check_init_password_not_required"
+  http_request: {
+    method: GET
+    uri: "/console/api/init"
+    response: {
+      http_status: 200
+      expect_all: {
+        conditions: [
+          { header: { name: "Content-Type" } contains: "application/json" }
+        ]
+      }
+      extract_all: {
+        patterns: [
+          {
+            variable_name: "init_status"
+            regexp: "\"status\"\\s*:\\s*\"(finished)\""
+            from_body: {}
+          }
+        ]
+      }
+    }
+  }
+}
+
+#############
+# WORKFLOWS #
+#############
+
+workflows: {
+  actions: [
+    "fingerprint_dify",
+    "check_setup_not_started",
+    "check_init_password_not_required"
+  ]
+}
