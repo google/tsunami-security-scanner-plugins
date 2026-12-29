@@ -1,0 +1,109 @@
+# proto-file: proto/templated_plugin.proto
+# proto-message: TemplatedPlugin
+
+###############
+# PLUGIN INFO #
+###############
+
+info: {
+  type: VULN_DETECTION
+  name: "Milvus_ExposedApi"
+  author: "mangeshwalsane2-hash"
+  version: "1.0"
+}
+
+finding: {
+  main_id: {
+    publisher: "GOOGLE"
+    value: "MILVUS_EXPOSED_API"
+  }
+  severity: CRITICAL
+  title: "Exposed Milvus REST API"
+  description:
+    "The Milvus vector database instance exposes its REST API without "
+    "authentication (for example, with common.security.authorizationEnabled=false, "
+    "the default on self-hosted deployments). An unauthenticated remote attacker "
+    "can fingerprint the instance and list RBAC roles via /v2/vectordb/roles/list, "
+    "enumerate collections via /v2/vectordb/collections/list, and dump stored "
+    "documents and vector embeddings or poison and delete collections and entities "
+    "via /v2/vectordb/entities/* and /v2/vectordb/collections/*."
+  recommendation:
+    "Enable authentication by setting common.security.authorizationEnabled=true in "
+    "milvus.yaml (or Helm values / Milvus Operator config) and immediately rotate "
+    "the default root user password (Milvus) via the update_password API or SDK "
+    "(modifying common.security.defaultRootPassword after initial bootstrap does "
+    "not update an existing root password). Upgrading Milvus alone does not "
+    "remediate this exposure because authentication is controlled by deployment "
+    "configuration across all self-hosted versions. Restrict network access to the "
+    "Milvus client (default 19530) and management/metrics (default 9091) ports "
+    "using firewalls, private networks, or an authenticating reverse proxy. See "
+    "https://milvus.io/docs/authenticate.md for details."
+}
+
+config: {}
+
+###########
+# ACTIONS #
+###########
+
+actions: {
+  name: "fingerprint_milvus"
+  http_request: {
+    method: POST
+    uri: "/v2/vectordb/roles/list"
+    headers: [
+      { name: "Content-Type" value: "application/json" }
+    ]
+    data: "{}"
+    client_options: {
+      disable_follow_redirects: true
+    }
+    response: {
+      http_status: 200
+      expect_all: {
+        conditions: [
+          { header: { name: "Content-Type" } contains: "application/json" },
+          { body: {} regexp: "\"code\"\\s*:\\s*(0|200)\\s*[,}]" },
+          { body: {} regexp: "\"data\"\\s*:\\s*\\[[^\\]]*\"admin\"" },
+          { body: {} regexp: "\"data\"\\s*:\\s*\\[[^\\]]*\"public\"" }
+        ]
+      }
+    }
+  }
+}
+
+actions: {
+  name: "check_unauthenticated_collections"
+  http_request: {
+    method: POST
+    uri: "/v2/vectordb/collections/list"
+    headers: [
+      { name: "Content-Type" value: "application/json" }
+    ]
+    data: "{}"
+    client_options: {
+      disable_follow_redirects: true
+    }
+    response: {
+      http_status: 200
+      expect_all: {
+        conditions: [
+          { header: { name: "Content-Type" } contains: "application/json" },
+          { body: {} regexp: "\"code\"\\s*:\\s*(0|200)\\s*[,}]" },
+          { body: {} regexp: "\"data\"\\s*:\\s*\\[" }
+        ]
+      }
+    }
+  }
+}
+
+#############
+# WORKFLOWS #
+#############
+
+workflows: {
+  actions: [
+    "fingerprint_milvus",
+    "check_unauthenticated_collections"
+  ]
+}
