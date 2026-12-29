@@ -23,7 +23,7 @@ finding: {
     "The Milvus vector database instance exposes its REST API without "
     "authentication (for example, with common.security.authorizationEnabled=false, "
     "the default on self-hosted deployments). An unauthenticated remote attacker "
-    "can fingerprint the instance and list databases via /v2/vectordb/databases/list, "
+    "can fingerprint the instance and list RBAC roles via /v2/vectordb/roles/list, "
     "enumerate collections via /v2/vectordb/collections/list, and dump stored "
     "documents and vector embeddings or poison and delete collections and entities "
     "via /v2/vectordb/entities/* and /v2/vectordb/collections/*."
@@ -50,7 +50,7 @@ actions: {
   name: "fingerprint_milvus"
   http_request: {
     method: POST
-    uri: "/v2/vectordb/databases/list"
+    uri: "/v2/vectordb/roles/list"
     headers: [
       { name: "Content-Type" value: "application/json" }
     ]
@@ -63,8 +63,9 @@ actions: {
       expect_all: {
         conditions: [
           { header: { name: "Content-Type" } contains: "application/json" },
-          { body: {} regexp: "\"code\"\\s*:\\s*0\\s*[,}]" },
-          { body: {} regexp: "\"data\"\\s*:\\s*\\[[^\\]]*\"default\"" }
+          { body: {} regexp: "\"code\"\\s*:\\s*(0|200)\\s*[,}]" },
+          { body: {} regexp: "\"data\"\\s*:\\s*\\[[^\\]]*\"admin\"" },
+          { body: {} regexp: "\"data\"\\s*:\\s*\\[[^\\]]*\"public\"" }
         ]
       }
     }
@@ -88,7 +89,7 @@ actions: {
       expect_all: {
         conditions: [
           { header: { name: "Content-Type" } contains: "application/json" },
-          { body: {} regexp: "\"code\"\\s*:\\s*0\\s*[,}]" },
+          { body: {} regexp: "\"code\"\\s*:\\s*(0|200)\\s*[,}]" },
           { body: {} regexp: "\"data\"\\s*:\\s*\\[" }
         ]
       }

@@ -12,22 +12,28 @@ tests: {
   mock_http_server: {
     mock_responses: [
       {
-        uri: "/v2/vectordb/databases/list"
+        uri: "/v2/vectordb/roles/list"
         status: 200
         condition: {
           request_type: POST
+          headers: [
+            { name: "Content-Type" value: "application/json" }
+          ]
           body_content: ["{}"]
         }
         headers: [
           { name: "Content-Type" value: "application/json; charset=utf-8" }
         ]
-        body_content: "{\"code\":0,\"data\":[\"default\"]}"
+        body_content: "{\"code\":0,\"data\":[\"admin\",\"public\"]}"
       },
       {
         uri: "/v2/vectordb/collections/list"
         status: 200
         condition: {
           request_type: POST
+          headers: [
+            { name: "Content-Type" value: "application/json" }
+          ]
           body_content: ["{}"]
         }
         headers: [
@@ -46,22 +52,28 @@ tests: {
   mock_http_server: {
     mock_responses: [
       {
-        uri: "/v2/vectordb/databases/list"
+        uri: "/v2/vectordb/roles/list"
         status: 200
         condition: {
           request_type: POST
+          headers: [
+            { name: "Content-Type" value: "application/json" }
+          ]
           body_content: ["{}"]
         }
         headers: [
           { name: "Content-Type" value: "application/json; charset=utf-8" }
         ]
-        body_content: "{\"code\": 0, \"data\": [\"analytics\", \"default\"]}"
+        body_content: "{\"code\": 0, \"data\": [\"public\", \"custom_role\", \"admin\"]}"
       },
       {
         uri: "/v2/vectordb/collections/list"
         status: 200
         condition: {
           request_type: POST
+          headers: [
+            { name: "Content-Type" value: "application/json" }
+          ]
           body_content: ["{}"]
         }
         headers: [
@@ -74,13 +86,53 @@ tests: {
 }
 
 tests: {
+  name: "whenVulnerableLegacyCode200_returnsTrue"
+  expect_vulnerability: true
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/v2/vectordb/roles/list"
+        status: 200
+        condition: {
+          request_type: POST
+          headers: [
+            { name: "Content-Type" value: "application/json" }
+          ]
+          body_content: ["{}"]
+        }
+        headers: [
+          { name: "Content-Type" value: "application/json; charset=utf-8" }
+        ]
+        body_content: "{\"code\":200,\"data\":[\"admin\",\"public\"]}"
+      },
+      {
+        uri: "/v2/vectordb/collections/list"
+        status: 200
+        condition: {
+          request_type: POST
+          headers: [
+            { name: "Content-Type" value: "application/json" }
+          ]
+          body_content: ["{}"]
+        }
+        headers: [
+          { name: "Content-Type" value: "application/json; charset=utf-8" }
+        ]
+        body_content: "{\"code\":200,\"data\":[]}"
+      }
+    ]
+  }
+}
+
+tests: {
   name: "whenAuthEnforced_returnsFalse"
   expect_vulnerability: false
 
   mock_http_server: {
     mock_responses: [
       {
-        uri: "/v2/vectordb/databases/list"
+        uri: "/v2/vectordb/roles/list"
         status: 401
         condition: {
           request_type: POST
@@ -102,7 +154,7 @@ tests: {
   mock_http_server: {
     mock_responses: [
       {
-        uri: "/v2/vectordb/databases/list"
+        uri: "/v2/vectordb/roles/list"
         status: 200
         condition: {
           request_type: POST
@@ -111,7 +163,7 @@ tests: {
         headers: [
           { name: "Content-Type" value: "application/json; charset=utf-8" }
         ]
-        body_content: "{\"code\":0,\"data\":[\"default\"]}"
+        body_content: "{\"code\":0,\"data\":[\"admin\",\"public\"]}"
       },
       {
         uri: "/v2/vectordb/collections/list"
@@ -130,13 +182,47 @@ tests: {
 }
 
 tests: {
+  name: "whenCode200ErrorWithoutDataArray_returnsFalse"
+  expect_vulnerability: false
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/v2/vectordb/roles/list"
+        status: 200
+        condition: {
+          request_type: POST
+          body_content: ["{}"]
+        }
+        headers: [
+          { name: "Content-Type" value: "application/json; charset=utf-8" }
+        ]
+        body_content: "{\"code\":0,\"data\":[\"admin\",\"public\"]}"
+      },
+      {
+        uri: "/v2/vectordb/collections/list"
+        status: 200
+        condition: {
+          request_type: POST
+          body_content: ["{}"]
+        }
+        headers: [
+          { name: "Content-Type" value: "application/json; charset=utf-8" }
+        ]
+        body_content: "{\"code\":200,\"message\":\"partition not found\"}"
+      }
+    ]
+  }
+}
+
+tests: {
   name: "whenUnrelatedService_returnsFalse"
   expect_vulnerability: false
 
   mock_http_server: {
     mock_responses: [
       {
-        uri: "/v2/vectordb/databases/list"
+        uri: "/v2/vectordb/roles/list"
         status: 200
         condition: {
           request_type: POST
@@ -173,7 +259,7 @@ tests: {
   mock_http_server: {
     mock_responses: [
       {
-        uri: "/v2/vectordb/databases/list"
+        uri: "/v2/vectordb/roles/list"
         status: 200
         condition: {
           request_type: POST
@@ -181,7 +267,7 @@ tests: {
         headers: [
           { name: "Content-Type" value: "text/html; charset=utf-8" }
         ]
-        body_content: "<!doctype html><html><body>{\"code\":0,\"data\":[\"default\"]}</body></html>"
+        body_content: "<!doctype html><html><body>{\"code\":0,\"data\":[\"admin\",\"public\"]}</body></html>"
       }
     ]
   }
