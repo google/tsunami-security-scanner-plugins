@@ -1,0 +1,204 @@
+# proto-file: proto/templated_plugin_tests.proto
+# proto-message: TemplatedPluginTests
+
+config: {
+  tested_plugin: "PraisonAI_CVE_2026_57131"
+}
+
+tests: {
+  name: "whenVulnerable_returnsTrue"
+  expect_vulnerability: true
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/docs"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        body_content: "<!DOCTYPE html><html><head><title>PraisonAI Jobs API - Swagger UI</title></head><body><div id=\"swagger-ui\"></div></body></html>"
+        headers: [
+          { name: "Content-Type" value: "text/html; charset=utf-8" }
+        ]
+      },
+      {
+        uri: "/api/v1/runs?page_size=1"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        body_content: "{\"jobs\":[],\"total\":0,\"page\":1,\"page_size\":1}"
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+      },
+      {
+        uri: "/api/v1/runs"
+        status: 422
+        condition: {
+          request_type: POST
+          headers: [
+            { name: "Content-Type" value: "application/json" }
+          ]
+          body_content: [
+            "{}"
+          ]
+        }
+        body_content: "{\"detail\":[{\"type\":\"missing\",\"loc\":[\"body\",\"prompt\"],\"msg\":\"Field required\",\"input\":{}}]}"
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenPatchedMiddlewareRejectsDocs_returnsFalse"
+  expect_vulnerability: false
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/docs"
+        status: 401
+        condition: {
+          request_type: GET
+        }
+        body_content: "{\"error\":\"Unauthorized\"}"
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenRunsListRequiresAuth_returnsFalse"
+  expect_vulnerability: false
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/docs"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        body_content: "<!DOCTYPE html><html><head><title>PraisonAI Jobs API - Swagger UI</title></head><body><div id=\"swagger-ui\"></div></body></html>"
+        headers: [
+          { name: "Content-Type" value: "text/html; charset=utf-8" }
+        ]
+      },
+      {
+        uri: "/api/v1/runs?page_size=1"
+        status: 401
+        condition: {
+          request_type: GET
+        }
+        body_content: "{\"error\":\"Unauthorized\"}"
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenRunsSubmitRequiresAuth_returnsFalse"
+  expect_vulnerability: false
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/docs"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        body_content: "<!DOCTYPE html><html><head><title>PraisonAI Jobs API - Swagger UI</title></head><body><div id=\"swagger-ui\"></div></body></html>"
+        headers: [
+          { name: "Content-Type" value: "text/html; charset=utf-8" }
+        ]
+      },
+      {
+        uri: "/api/v1/runs?page_size=1"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        body_content: "{\"jobs\":[],\"total\":0,\"page\":1,\"page_size\":1}"
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+      },
+      {
+        uri: "/api/v1/runs"
+        status: 401
+        condition: {
+          request_type: POST
+        }
+        body_content: "{\"error\":\"Unauthorized\"}"
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenNotPraisonAI_returnsFalse"
+  expect_vulnerability: false
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/docs"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        body_content: "<!DOCTYPE html><html><head><title>Unrelated API - Swagger UI</title></head><body><div id=\"swagger-ui\"></div></body></html>"
+        headers: [
+          { name: "Content-Type" value: "text/html; charset=utf-8" }
+        ]
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenRunsListNotJobListSchema_returnsFalse"
+  expect_vulnerability: false
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/docs"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        body_content: "<!DOCTYPE html><html><head><title>PraisonAI Jobs API - Swagger UI</title></head><body><div id=\"swagger-ui\"></div></body></html>"
+        headers: [
+          { name: "Content-Type" value: "text/html; charset=utf-8" }
+        ]
+      },
+      {
+        uri: "/api/v1/runs?page_size=1"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        body_content: "{\"status\":\"ok\",\"message\":\"unrelated\"}"
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+      }
+    ]
+  }
+}
