@@ -1,0 +1,89 @@
+# proto-file: proto/templated_plugin_tests.proto
+# proto-message: TemplatedPluginTests
+
+config: {
+  tested_plugin: "Wing_FTP_Server_CVE_2025_47812"
+}
+
+#########
+# TESTS #
+#########
+
+tests: {
+  name: "whenVulnerable_returnsTrue"
+  expect_vulnerability: true
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/login.html"
+        status: 200
+        headers: [
+          { name: "Content-Type" value: "text/html" }
+        ]
+        body_content: "<html><head><title>Wing FTP Server - Web</title></head><body>Wing FTP Server</body></html>"
+        condition: {
+          request_type: GET
+        }
+      },
+      {
+        uri: "/dir.html"
+        status: 200
+        headers: [
+          { name: "Content-Type" value: "text/html" }
+        ]
+        body_content: "<html><body>Directory Listing</body></html>"
+        condition: {
+          request_type: GET
+        }
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenNotVulnerable_returnsFalse"
+  expect_vulnerability: false
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/login.html"
+        status: 200
+        headers: [
+          { name: "Content-Type" value: "text/html" }
+        ]
+        body_content: "<html><head><title>Wing FTP Server - Web</title></head><body>Wing FTP Server</body></html>"
+        condition: {
+          request_type: GET
+        }
+      },
+      {
+        uri: "/dir.html"
+        status: 403
+        headers: [
+          { name: "Content-Type" value: "text/html" }
+        ]
+        body_content: "<html><body>Forbidden</body></html>"
+        condition: {
+          request_type: GET
+        }
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenNotWingFtp_returnsFalse"
+  expect_vulnerability: false
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "TSUNAMI_MAGIC_ANY_URI"
+        status: 200
+        headers: [
+          { name: "Content-Type" value: "text/html" }
+        ]
+        body_content: "<html><body>Hello World</body></html>"
+      }
+    ]
+  }
+}
