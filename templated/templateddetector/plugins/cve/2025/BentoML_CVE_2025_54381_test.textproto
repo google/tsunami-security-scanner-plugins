@@ -1,0 +1,240 @@
+# proto-file: proto/templated_plugin_tests.proto
+# proto-message: TemplatedPluginTests
+
+config: {
+  tested_plugin: "BentoML_CVE_2025_54381"
+}
+
+tests: {
+  name: "whenVulnerable_returnsTrue"
+  expect_vulnerability: true
+
+  mock_callback_server: {
+    enabled: true
+    has_interaction: true
+  }
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/docs.json"
+        status: 200
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+        body_content: "{\"openapi\":\"3.0.2\",\"info\":{\"title\":\"ssrf_test_service\",\"version\":\"None\",\"description\":\"# ssrf_test_service:dev\\n\\n[![pypi_status](https://img.shields.io/badge/BentoML-1.4.18-informational)](https://pypi.org/project/BentoML)\",\"contact\":{\"name\":\"BentoML Team\"}},\"paths\":{\"/healthz\":{\"get\":{\"tags\":[\"Infrastructure\"]}},\"/analyze_text\":{\"post\":{\"tags\":[\"Service APIs\"],\"x-bentoml-name\":\"analyze_text\",\"requestBody\":{\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"title\":\"Input\",\"required\":[\"file_inp\"],\"properties\":{\"file_inp\":{\"title\":\"File Inp\",\"type\":\"string\"}}}}}},\"operationId\":\"ssrf_test_service__analyze_text\"}},\"/process_file\":{\"post\":{\"tags\":[\"Service APIs\"],\"x-bentoml-name\":\"process_file\",\"requestBody\":{\"content\":{\"multipart/form-data\":{\"schema\":{\"type\":\"object\",\"title\":\"Input\",\"required\":[\"text\",\"file_input\",\"text2\"],\"properties\":{\"text\":{\"title\":\"Text\",\"type\":\"string\"},\"file_input\":{\"format\":\"binary\",\"title\":\"File Input\",\"type\":\"string\"},\"text2\":{\"title\":\"Text2\",\"type\":\"string\"}}},\"encoding\":{\"text\":{\"contentType\":\"application/json\"},\"text2\":{\"contentType\":\"application/json\"}}}}},\"operationId\":\"ssrf_test_service__process_file\"}},\"/process_something\":{\"post\":{\"tags\":[\"Service APIs\"],\"x-bentoml-name\":\"process_something\",\"requestBody\":{\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"title\":\"Input\",\"required\":[\"file_inp\"],\"properties\":{\"file_inp\":{\"title\":\"File Inp\",\"type\":\"string\"}}}}}},\"operationId\":\"ssrf_test_service__process_something\"}},\"/process_text\":{\"post\":{\"tags\":[\"Service APIs\"],\"x-bentoml-name\":\"process_text\",\"requestBody\":{\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"title\":\"Input\",\"required\":[\"file_in\"],\"properties\":{\"file_in\":{\"title\":\"File In\",\"type\":\"string\"}}}}}},\"operationId\":\"ssrf_test_service__process_text\"}}},\"components\":{\"schemas\":{\"process_file__Input\":{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"},\"file_input\":{\"format\":\"binary\",\"type\":\"file\"},\"text2\":{\"type\":\"string\"}}}}}}"
+      },
+      {
+        uri: "/process_file"
+        status: 400
+        condition: {
+          request_type: POST
+          headers: [
+            { name: "Content-Type" value: "multipart/form-data; boundary=TsunamiBoundary" }
+          ]
+          body_content: [
+            "Content-Disposition: form-data; name=\"file_input\"\r\n\r\n{{ T_CBS_URI }}\r\n--TsunamiBoundary--"
+          ]
+        }
+        headers: [
+          { name: "Server" value: "BentoML Service/ssrf_test_service" },
+          { name: "x-bentoml-request-id" value: "88f68922896f5bc6" },
+          { name: "Content-Type" value: "application/json" }
+        ]
+        body_content: "{\"error\":\"2 validation error for Input\",\"detail\":[{\"type\":\"missing\",\"loc\":[\"text\"],\"msg\":\"Field required\"},{\"type\":\"missing\",\"loc\":[\"text2\"],\"msg\":\"Field required\"}]}"
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenVulnerableCustomEndpoint_returnsTrue"
+  expect_vulnerability: true
+
+  mock_callback_server: {
+    enabled: true
+    has_interaction: true
+  }
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/docs.json"
+        status: 200
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+        body_content: "{\"openapi\":\"3.0.2\",\"info\":{\"title\":\"DocumentService\",\"version\":\"None\",\"description\":\"Custom service\"},\"paths\":{\"/v1.0/echo\":{\"post\":{\"tags\":[\"Service APIs\"],\"x-bentoml-name\":\"echo\",\"requestBody\":{\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"}}}}}}}},\"/v1.0/upload_doc\":{\"post\":{\"tags\":[\"Service APIs\"],\"x-bentoml-name\":\"upload_doc\",\"requestBody\":{\"content\":{\"multipart/form-data\":{\"schema\":{\"type\":\"object\",\"properties\":{\"label\":{\"type\":\"string\"},\"doc_file\":{\"title\":\"Document\",\"type\":\"string\",\"format\":\"binary\"}}}}}}}}}}"
+      },
+      {
+        uri: "/v1.0/upload_doc"
+        status: 200
+        condition: {
+          request_type: POST
+          headers: [
+            { name: "Content-Type" value: "multipart/form-data; boundary=TsunamiBoundary" }
+          ]
+          body_content: [
+            "Content-Disposition: form-data; name=\"doc_file\"\r\n\r\n{{ T_CBS_URI }}\r\n--TsunamiBoundary--"
+          ]
+        }
+        headers: [
+          { name: "Server" value: "BentoML Service/DocumentService" },
+          { name: "Content-Type" value: "application/json" }
+        ]
+        body_content: "{\"status\":\"ok\"}"
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenVulnerableListFileInput_returnsTrue"
+  expect_vulnerability: true
+
+  mock_callback_server: {
+    enabled: true
+    has_interaction: true
+  }
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/docs.json"
+        status: 200
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+        body_content: "{\"openapi\":\"3.0.2\",\"info\":{\"title\":\"BatchService\",\"version\":\"None\"},\"paths\":{\"/batch_upload\":{\"post\":{\"tags\":[\"Service APIs\"],\"x-bentoml-name\":\"batch_upload\",\"requestBody\":{\"content\":{\"multipart/form-data\":{\"schema\":{\"type\":\"object\",\"properties\":{\"tags\":{\"items\":{\"type\":\"string\"},\"type\":\"array\"},\"file_list\":{\"items\":{\"format\":\"binary\",\"type\":\"string\"},\"title\":\"File List\",\"type\":\"array\"}}}}}}}}}}"
+      },
+      {
+        uri: "/batch_upload"
+        status: 200
+        condition: {
+          request_type: POST
+          headers: [
+            { name: "Content-Type" value: "multipart/form-data; boundary=TsunamiBoundary" }
+          ]
+          body_content: [
+            "Content-Disposition: form-data; name=\"file_list\"\r\n\r\n{{ T_CBS_URI }}\r\n--TsunamiBoundary--"
+          ]
+        }
+        headers: [
+          { name: "x-bentoml-request-id" value: "a1b2c3d4e5f60708" },
+          { name: "Content-Type" value: "application/json" }
+        ]
+        body_content: "{\"status\":\"ok\"}"
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenPatched_returnsFalse"
+  expect_vulnerability: false
+
+  mock_callback_server: {
+    enabled: true
+    has_interaction: false
+  }
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/docs.json"
+        status: 200
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+        body_content: "{\"openapi\":\"3.0.2\",\"info\":{\"title\":\"ssrf_test_service\",\"version\":\"None\",\"description\":\"# ssrf_test_service:dev\\n\\n[![pypi_status](https://img.shields.io/badge/BentoML-1.4.22-informational)](https://pypi.org/project/BentoML)\",\"contact\":{\"name\":\"BentoML Team\"}},\"paths\":{\"/analyze_text\":{\"post\":{\"tags\":[\"Service APIs\"],\"x-bentoml-name\":\"analyze_text\",\"requestBody\":{\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"title\":\"Input\",\"required\":[\"file_inp\"],\"properties\":{\"file_inp\":{\"title\":\"File Inp\",\"type\":\"string\"}}}}}},\"operationId\":\"ssrf_test_service__analyze_text\"}},\"/process_file\":{\"post\":{\"tags\":[\"Service APIs\"],\"x-bentoml-name\":\"process_file\",\"requestBody\":{\"content\":{\"multipart/form-data\":{\"schema\":{\"type\":\"object\",\"title\":\"Input\",\"required\":[\"text\",\"file_input\",\"text2\"],\"properties\":{\"text\":{\"title\":\"Text\",\"type\":\"string\"},\"file_input\":{\"format\":\"binary\",\"title\":\"File Input\",\"type\":\"string\"},\"text2\":{\"title\":\"Text2\",\"type\":\"string\"}}},\"encoding\":{\"text\":{\"contentType\":\"application/json\"},\"text2\":{\"contentType\":\"application/json\"}}}}},\"operationId\":\"ssrf_test_service__process_file\"}}}}"
+      },
+      {
+        uri: "/process_file"
+        status: 500
+        condition: {
+          request_type: POST
+          headers: [
+            { name: "Content-Type" value: "multipart/form-data; boundary=TsunamiBoundary" }
+          ]
+          body_content: [
+            "Content-Disposition: form-data; name=\"file_input\"\r\n\r\n{{ T_CBS_URI }}\r\n--TsunamiBoundary--"
+          ]
+        }
+        headers: [
+          { name: "Server" value: "BentoML Service/ssrf_test_service" },
+          { name: "x-bentoml-request-id" value: "b929e0f009a24945" },
+          { name: "Content-Type" value: "application/json" }
+        ]
+        body_content: "{\"error\":\"An unexpected error has occurred, please check the server log.\"}"
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenNoCallbackServer_returnsFalse"
+  expect_vulnerability: false
+
+  mock_callback_server: {
+    enabled: false
+  }
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/docs.json"
+        status: 200
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+        body_content: "{\"openapi\":\"3.0.2\",\"info\":{\"title\":\"ssrf_test_service\",\"version\":\"None\"},\"paths\":{\"/process_file\":{\"post\":{\"tags\":[\"Service APIs\"],\"x-bentoml-name\":\"process_file\",\"requestBody\":{\"content\":{\"multipart/form-data\":{\"schema\":{\"type\":\"object\",\"properties\":{\"file_input\":{\"format\":\"binary\",\"type\":\"string\"}}}}}}}}}}"
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenNoFileUploadEndpoint_returnsFalse"
+  expect_vulnerability: false
+
+  mock_callback_server: {
+    enabled: true
+    has_interaction: true
+  }
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/docs.json"
+        status: 200
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+        body_content: "{\"openapi\":\"3.0.2\",\"info\":{\"title\":\"DemoService\",\"version\":\"None\"},\"paths\":{\"/download\":{\"post\":{\"responses\":{\"200\":{\"content\":{\"application/octet-stream\":{\"schema\":{\"type\":\"string\",\"format\":\"binary\"}}}}},\"tags\":[\"Service APIs\"],\"x-bentoml-name\":\"download\",\"requestBody\":{\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"file_inp\":{\"type\":\"string\"}}}}}}}},\"/form\":{\"post\":{\"tags\":[\"Service APIs\"],\"x-bentoml-name\":\"form\",\"requestBody\":{\"content\":{\"multipart/form-data\":{\"schema\":{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"}}}}}}}}},\"components\":{\"schemas\":{\"Other\":{\"properties\":{\"f\":{\"format\":\"binary\",\"type\":\"string\"}}}}}}"
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenNotBentoML_returnsFalse"
+  expect_vulnerability: false
+
+  mock_callback_server: {
+    enabled: true
+    has_interaction: true
+  }
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "TSUNAMI_MAGIC_ANY_URI"
+        status: 200
+        headers: [
+          { name: "Server" value: "nginx" }
+        ]
+        body_content: "Hello world"
+      }
+    ]
+  }
+}
