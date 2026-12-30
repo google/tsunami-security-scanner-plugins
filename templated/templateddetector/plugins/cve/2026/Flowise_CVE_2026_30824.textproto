@@ -1,0 +1,96 @@
+# proto-file: proto/templated_plugin.proto
+# proto-message: TemplatedPlugin
+
+###############
+# PLUGIN INFO #
+###############
+
+info: {
+  type: VULN_DETECTION
+  name: "Flowise_CVE_2026_30824"
+  author: "sanjaymahajan14"
+  version: "1.0"
+}
+
+finding: {
+  main_id: {
+    publisher: "GOOGLE"
+    value: "CVE-2026-30824"
+  }
+  severity: HIGH
+  title: "Flowise < 3.0.13 - Missing Authentication for Critical Function (Authentication Bypass)"
+  description: "Flowise versions prior to 3.0.13 contain an authentication bypass vulnerability due to improper inclusion of NVIDIA NIM router endpoints (/api/v1/nvidia-nim/*) in the global WHITELIST_URLS configuration array. A remote attacker can access sensitive privileged endpoints such as get-token, list-running-containers, pull-image, start-container, and stop-container without authentication."
+  recommendation: "Upgrade Flowise to version 3.0.13 or later. Ensure instances are not directly exposed without network-level access controls."
+  related_id: {
+    publisher: "CVE"
+    value: "CVE-2026-30824"
+  }
+}
+
+config: {}
+
+###########
+# ACTIONS #
+###########
+
+actions: {
+  name: "fingerprint_flowise"
+  http_request: {
+    method: GET
+    uri: "/"
+    response: {
+      http_status: 200
+      expect_all: {
+        conditions: [
+          { body: {} contains: "<title>Flowise - Build AI Agents, Visually</title>"}
+        ]
+      }
+    }
+  }
+}
+
+actions: {
+  name: "detect_nvidia_nim_base"
+  http_request: {
+    method: GET
+    uri: "/api/v1/nvidia-nim/"
+    response: {
+      http_status: 200
+      expect_all: {
+        conditions: [
+          { body: {} contains: "<title>Flowise - Build AI Agents, Visually</title>" },
+          { body: {} contains: "FlowiseAI" }
+        ]
+      }
+    }
+  }
+}
+
+actions: {
+  name: "detect_auth_bypass"
+  http_request: {
+    method: GET
+    uri: "/api/v1/nvidia-nim/get-token"
+    response: {
+      http_status: 500
+      expect_any: {
+        conditions: [
+          { body: {} contains: "Container runtime client not available" },
+          { body: {} contains: "nts.ngc.nvidia.com" }
+        ]
+      }
+    }
+  }
+}
+
+#############
+# WORKFLOWS #
+#############
+
+workflows: {
+  actions: [
+    "fingerprint_flowise",
+    "detect_nvidia_nim_base",
+    "detect_auth_bypass"
+  ]
+}
