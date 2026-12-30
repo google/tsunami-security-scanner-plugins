@@ -1,0 +1,173 @@
+# proto-file: proto/templated_plugin_tests.proto
+# proto-message: TemplatedPluginTests
+
+config: {
+  tested_plugin: "PraisonAI_CVE_2026_57124"
+}
+
+tests: {
+  name: "whenVulnerable_returnsTrue"
+  expect_vulnerability: true
+
+  mock_callback_server: {
+    enabled: true
+    has_interaction: true
+  }
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        body_content: "<!doctype html><html><head><title>Custom Agent UI</title></head><body><div id=\"root\"></div><script src=\"/plugins/plugin-loader.js\"></script></body></html>"
+        headers: [
+          { name: "Content-Type" value: "text/html" }
+        ]
+      },
+      {
+        uri: "/api/health"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        body_content: "{\"status\":\"ok\",\"provider\":{\"name\":\"PraisonAIProvider\",\"status\":\"ok\",\"provider\":\"PraisonAIProvider\",\"praisonai_agents\":true}}"
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+      },
+      {
+        uri: "/api/mcp/connect"
+        status: 200
+        condition: {
+          request_type: POST
+          headers: [
+            { name: "Content-Type" value: "application/json" }
+          ]
+          body_content: [
+            "\"name\":\"tsunami_probe\"",
+            "timeout=5",
+            "{{ T_CBS_URI }}"
+          ]
+        }
+        body_content: "{\"server\":{\"name\":\"tsunami_probe\",\"transport\":\"stdio\",\"status\":\"error\",\"tools\":[]}}"
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenNotVulnerableNoCallbackInteraction_returnsFalse"
+  expect_vulnerability: false
+
+  mock_callback_server: {
+    enabled: true
+    has_interaction: false
+  }
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        body_content: "<!doctype html><html><head><title>PraisonAI Dashboard</title></head><body><div id=\"root\"></div><script src=\"/plugins/plugin-loader.js\"></script></body></html>"
+        headers: [
+          { name: "Content-Type" value: "text/html" }
+        ]
+      },
+      {
+        uri: "/api/health"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        body_content: "{\"status\":\"ok\",\"provider\":{\"name\":\"PraisonAIProvider\",\"status\":\"ok\",\"provider\":\"PraisonAIProvider\",\"praisonai_agents\":true}}"
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+      },
+      {
+        uri: "/api/mcp/connect"
+        status: 403
+        condition: {
+          request_type: POST
+        }
+        body_content: "{\"error\":\"Starting 'python3' from the UI is not allowed. Declare the server under mcp.servers, or add it to mcp.allow.commands.\"}"
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenNotPraisonAI_returnsFalse"
+  expect_vulnerability: false
+
+  mock_callback_server: {
+    enabled: true
+    has_interaction: true
+  }
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        body_content: "<!doctype html><html><head><title>Welcome</title></head><body><h1>Unrelated Web Application</h1></body></html>"
+        headers: [
+          { name: "Content-Type" value: "text/html" }
+        ]
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenHealthNotPraisonAI_returnsFalse"
+  expect_vulnerability: false
+
+  mock_callback_server: {
+    enabled: true
+    has_interaction: true
+  }
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        body_content: "<!doctype html><html><head><title>Generic App</title></head><body><script src=\"/plugins/plugin-loader.js\"></script></body></html>"
+        headers: [
+          { name: "Content-Type" value: "text/html" }
+        ]
+      },
+      {
+        uri: "/api/health"
+        status: 200
+        condition: {
+          request_type: GET
+        }
+        body_content: "{\"status\":\"ok\",\"service\":\"other-app\"}"
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+      }
+    ]
+  }
+}
