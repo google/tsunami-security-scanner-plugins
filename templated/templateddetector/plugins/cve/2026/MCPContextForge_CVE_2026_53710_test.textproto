@@ -6,46 +6,107 @@ config: {
 }
 
 tests: {
-  name: "whenVulnerableOob_returnsTrue"
+  name: "whenVulnerableReflective_returnsTrue"
   expect_vulnerability: true
-  mock_callback_server: {
-    enabled: true
-    has_interaction: true
-  }
   mock_http_server: {
     mock_responses: [
       {
-        uri: "/openapi.json"
+        # OkHttp 3.12.0's getUtf8Body() drains the request body buffer on the first
+        # body_content check. Placing header-gated rules before initialize ensures
+        # initialize never triggers getUtf8Body() on earlier rules, and placing
+        # execute_code right after tools/list without a body_content condition avoids
+        # reading an already-drained buffer.
+        uri: "/mcp"
         status: 200
-        body_content: "{\"paths\":{\"/execute_code\":{\"post\":{}}}}"
+        condition: {
+          request_type: POST
+          headers: [
+            { name: "mcp-session-id" value: "test-session-id-123" }
+          ]
+          body_content: "tools/list"
+        }
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+        body_content: "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"tools\":[{\"name\":\"execute_code\"}]}}"
       },
       {
-        uri: "/execute_code"
+        uri: "/mcp"
         status: 200
-        body_content: "{\"status\":\"success\",\"output\":\"SUCCESS\"}"
+        condition: {
+          request_type: POST
+          headers: [
+            { name: "mcp-session-id" value: "test-session-id-123" }
+          ]
+        }
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+        body_content: "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"text\":\"SUCCESS\"}]}}"
+      },
+      {
+        uri: "/mcp"
+        status: 200
+        condition: {
+          request_type: POST
+          body_content: "initialize"
+        }
+        headers: [
+          { name: "Content-Type" value: "application/json" },
+          { name: "mcp-session-id" value: "test-session-id-123" }
+        ]
+        body_content: "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":\"2024-11-05\",\"serverInfo\":{\"name\":\"python-sandbox-server\",\"version\":\"4.2.9\"}}}"
       }
     ]
   }
 }
 
 tests: {
-  name: "whenPatchedOob_returnsFalse"
+  name: "whenPatchedOrSafe_returnsFalse"
   expect_vulnerability: false
-  mock_callback_server: {
-    enabled: true
-    has_interaction: false
-  }
   mock_http_server: {
     mock_responses: [
       {
-        uri: "/openapi.json"
+        uri: "/mcp"
         status: 200
-        body_content: "{\"paths\":{\"/execute_code\":{\"post\":{}}}}"
+        condition: {
+          request_type: POST
+          headers: [
+            { name: "mcp-session-id" value: "test-session-id-123" }
+          ]
+          body_content: "tools/list"
+        }
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+        body_content: "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"tools\":[{\"name\":\"execute_code\"}]}}"
       },
       {
-        uri: "/execute_code"
-        status: 400
-        body_content: "{\"detail\":\"Security Violation: Restricted pattern '__class__' detected.\"}"
+        uri: "/mcp"
+        status: 200
+        condition: {
+          request_type: POST
+          headers: [
+            { name: "mcp-session-id" value: "test-session-id-123" }
+          ]
+        }
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+        body_content: "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"text\":\"Code failed security validation\"}]}}"
+      },
+      {
+        uri: "/mcp"
+        status: 200
+        condition: {
+          request_type: POST
+          body_content: "initialize"
+        }
+        headers: [
+          { name: "Content-Type" value: "application/json" },
+          { name: "mcp-session-id" value: "test-session-id-123" }
+        ]
+        body_content: "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":\"2024-11-05\",\"serverInfo\":{\"name\":\"python-sandbox-server\",\"version\":\"1.0.2\"}}}"
       }
     ]
   }
