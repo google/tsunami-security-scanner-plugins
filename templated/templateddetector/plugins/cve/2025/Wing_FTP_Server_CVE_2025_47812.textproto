@@ -1,0 +1,71 @@
+# proto-file: proto/templated_plugin.proto
+# proto-message: TemplatedPlugin
+
+###############
+# PLUGIN INFO #
+###############
+
+info: {
+  type: VULN_DETECTION
+  name: "Wing_FTP_Server_CVE_2025_47812"
+  author: "dyeddala"
+  version: "1.0"
+}
+
+finding: {
+  main_id: {
+    publisher: "GOOGLE"
+    value: "CVE-2025-47812"
+  }
+  severity: CRITICAL
+  title: "Wing FTP Server <= 7.4.3 - Remote Code Execution (CVE-2025-47812)"
+  description: "Wing FTP Server versions prior to 7.4.4 mishandle NULL bytes in authentication parameters on user and admin web interfaces, which can allow code injection into session files and remote command execution when anonymous login is enabled."
+  recommendation: "Upgrade Wing FTP Server to version 7.4.4 or later and disable anonymous access where not required."
+  related_id: {
+    publisher: "CVE"
+    value: "CVE-2025-47812"
+  }
+}
+
+config: {}
+
+###########
+# ACTIONS #
+###########
+
+actions: {
+  name: "fingerprint_wing_ftp"
+  http_request: {
+    method: GET
+    uri: "/login.html"
+    response: {
+      expect_all: {
+        conditions: [
+          { body: {} contains: "Wing FTP Server" }
+        ]
+      }
+    }
+  }
+}
+
+actions: {
+  name: "check_session_endpoint"
+  http_request: {
+    method: GET
+    uri: "/dir.html"
+    response: {
+      http_status: 200
+    }
+  }
+}
+
+#############
+# WORKFLOWS #
+#############
+
+workflows: {
+  actions: [
+    "fingerprint_wing_ftp",
+    "check_session_endpoint"
+  ]
+}
