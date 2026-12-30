@@ -1,0 +1,126 @@
+# proto-file: proto/templated_plugin_tests.proto
+# proto-message: TemplatedPluginTests
+
+config: {
+  tested_plugin: "Xinference_CVE_2026_61539"
+}
+
+tests: {
+  name: "whenVulnerable_returnsTrue"
+  expect_vulnerability: true
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/"
+        status: 200
+        body_content: '<!doctype html><html lang="en"><head><title>Xinference</title></head><body><div id="root"></div></body></html>'
+      },
+      {
+        uri: "/v1/cluster/version"
+        status: 200
+        body_content: '{"date":"2026-04-13T12:28:07+0800","dirty":false,"error":null,"full-revisionid":"c9b597ea6b5335a6116f26ad62279aa51872aa50","version":"2.5.0"}'
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+      },
+      {
+        uri: "/v1/models"
+        status: 200
+        body_content: '{"object":"list","data":[{"id":"llama-3.2-1b-lab","object":"model","created":0,"owned_by":"xinference","model_type":"LLM","model_name":"llama-3.2-1b-lab","model_lang":["en"],"model_ability":["chat","tools"],"model_format":"pytorch","model_size_in_billions":1,"model_family":"llama-3.1-instruct","quantization":"none"}]}'
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+      },
+      {
+        uri: "/v1/chat/completions"
+        status: 200
+        body_content: '{"id":"chatcmpl-test","model":"llama-3.2-1b-lab","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"","tool_calls":[{"id":"call_123","type":"function","function":{"name":"c","arguments":"{\\"r\\": 99400891}"}}]},"finish_reason":"tool_calls"}]}'
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenPatched_returnsFalse"
+  expect_vulnerability: false
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/"
+        status: 200
+        body_content: '<!doctype html><html lang="en"><head><title>Xinference</title></head><body><div id="root"></div></body></html>'
+      },
+      {
+        uri: "/v1/cluster/version"
+        status: 200
+        body_content: '{"date":"2026-04-25T18:58:41+0800","dirty":false,"error":null,"full-revisionid":"df4c7cba1e647e0508104f028e8fab16f66e60f1","version":"2.7.0"}'
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+      },
+      {
+        uri: "/v1/models"
+        status: 200
+        body_content: '{"object":"list","data":[{"id":"llama-3.2-1b-lab","object":"model","created":0,"owned_by":"xinference","model_type":"LLM","model_name":"llama-3.2-1b-lab","model_lang":["en"],"model_ability":["chat","tools"],"model_format":"pytorch","model_size_in_billions":1,"model_family":"llama-3.1-instruct","quantization":"none"}]}'
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+      },
+      {
+        uri: "/v1/chat/completions"
+        status: 200
+        body_content: '{"id":"chatcmpl-test","model":"llama-3.2-1b-lab","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"{\\"name\\":\\"c\\",\\"parameters\\":{\\"r\\":9973*9967}}","tool_calls":[]},"finish_reason":"stop"}]}'
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenOnlyGgufModelLoaded_returnsFalse"
+  expect_vulnerability: false
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/"
+        status: 200
+        body_content: '<!doctype html><html lang="en"><head><title>Xinference</title></head><body><div id="root"></div></body></html>'
+      },
+      {
+        uri: "/v1/cluster/version"
+        status: 200
+        body_content: '{"date":"2026-04-13T12:28:07+0800","dirty":false,"error":null,"full-revisionid":"c9b597ea6b5335a6116f26ad62279aa51872aa50","version":"2.5.0"}'
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+      },
+      {
+        uri: "/v1/models"
+        status: 200
+        body_content: '{"object":"list","data":[{"id":"llama-gguf","object":"model","created":0,"owned_by":"xinference","model_type":"LLM","model_name":"llama-gguf","model_lang":["en"],"model_ability":["chat","tools"],"model_format":"ggufv2","model_size_in_billions":8,"model_family":"llama-3.1-instruct","quantization":"q4_0"}]}'
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenNotXinference_returnsFalse"
+  expect_vulnerability: false
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "TSUNAMI_MAGIC_ANY_URI"
+        status: 404
+        body_content: "Not Found"
+      }
+    ]
+  }
+}
