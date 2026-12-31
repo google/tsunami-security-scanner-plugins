@@ -1,0 +1,114 @@
+# proto-file: proto/templated_plugin_tests.proto
+# proto-message: TemplatedPluginTests
+
+config: {
+  tested_plugin: "Qdrant_UnauthenticatedRestApi"
+}
+
+tests: {
+  name: "whenVulnerable_collectionsExposed_returnsTrue"
+  expect_vulnerability: true
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/"
+        status: 200
+        body_content: "{\"title\":\"qdrant - vector search engine\",\"version\":\"1.9.0\"}"
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+        condition: {
+          request_type: GET
+        }
+      },
+      {
+        uri: "/collections"
+        status: 200
+        body_content: "{\"result\":{\"collections\":[]},\"status\":\"ok\",\"time\":0.001}"
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+        condition: {
+          request_type: GET
+        }
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenNotVulnerable_authRequired401_returnsFalse"
+  expect_vulnerability: false
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/"
+        status: 200
+        body_content: "{\"title\":\"qdrant - vector search engine\",\"version\":\"1.9.0\"}"
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+        condition: {
+          request_type: GET
+        }
+      },
+      {
+        uri: "/collections"
+        status: 401
+        body_content: "Must provide an API key or an Authorization bearer token"
+        condition: {
+          request_type: GET
+        }
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenNotVulnerable_authRequired403_returnsFalse"
+  expect_vulnerability: false
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "/"
+        status: 200
+        body_content: "{\"title\":\"qdrant - vector search engine\",\"version\":\"1.9.0\"}"
+        headers: [
+          { name: "Content-Type" value: "application/json" }
+        ]
+        condition: {
+          request_type: GET
+        }
+      },
+      {
+        uri: "/collections"
+        status: 403
+        body_content: "Forbidden"
+        condition: {
+          request_type: GET
+        }
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenNotQdrant_returnsFalse"
+  expect_vulnerability: false
+
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "TSUNAMI_MAGIC_ANY_URI"
+        status: 200
+        body_content: "Hello world"
+        condition: {
+          request_type: GET
+        }
+      }
+    ]
+  }
+}

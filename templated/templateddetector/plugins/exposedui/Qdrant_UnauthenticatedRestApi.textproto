@@ -1,0 +1,81 @@
+# proto-file: proto/templated_plugin.proto
+# proto-message: TemplatedPlugin
+
+###############
+# PLUGIN INFO #
+###############
+
+info: {
+  type: VULN_DETECTION
+  name: "Qdrant_UnauthenticatedRestApi"
+  author: "sanjaymahajan14"
+  version: "1.0"
+}
+
+finding: {
+  main_id: {
+    publisher: "GOOGLE"
+    value: "QDRANT_UNAUTHENTICATED_REST_API"
+  }
+  title: "Unauthenticated Qdrant Vector Database REST API"
+  description:
+    "The Qdrant vector database instance exposes its REST API endpoints without "
+    "proper API key authentication, allowing unauthenticated access to vector collections, "
+    "telemetry, and database operations. An unauthenticated attacker can exfiltrate sensitive "
+    "RAG vector collections, metadata, and perform collection poisoning or deletion."
+  recommendation:
+    "Enable API key authentication in Qdrant by setting service.api_key in config.yaml "
+    "or configuring the QDRANT__SERVICE__API_KEY environment variable. Restrict network access to "
+    "trusted internal networks or sidecars. See https://qdrant.tech/documentation/concepts/security/ "
+    "for details."
+  severity: CRITICAL
+}
+
+###########
+# ACTIONS #
+###########
+
+actions: {
+  name: "fingerprint_qdrant"
+  http_request: {
+    method: GET
+    uri: "/"
+    response: {
+      http_status: 200
+      expect_all: {
+        conditions: [
+          { body: {} contains: "\"title\":\"qdrant - vector search engine\"" },
+          { body: {} contains: "\"version\":" }
+        ]
+      }
+    }
+  }
+}
+
+actions: {
+  name: "get_unauth_collections"
+  http_request: {
+    method: GET
+    uri: "/collections"
+    response: {
+      http_status: 200
+      expect_all: {
+        conditions: [
+          { body: {} contains: "\"status\":\"ok\"" },
+          { body: {} contains: "\"collections\":" }
+        ]
+      }
+    }
+  }
+}
+
+#############
+# WORKFLOWS #
+#############
+
+workflows: {
+  actions: [
+    "fingerprint_qdrant",
+    "get_unauth_collections"
+  ]
+}
