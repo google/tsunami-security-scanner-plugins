@@ -24,14 +24,12 @@ finding: {
     "telemetry, and database operations. An unauthenticated attacker can exfiltrate sensitive "
     "RAG vector collections, metadata, and perform collection poisoning or deletion."
   recommendation:
-    "Enable API key authentication in Qdrant by configuring the api-key setting in config.yaml "
-    "or setting the QDRANT__SERVICE__API_KEY environment variable. Restrict network access to "
+    "Enable API key authentication in Qdrant by setting service.api_key in config.yaml "
+    "or configuring the QDRANT__SERVICE__API_KEY environment variable. Restrict network access to "
     "trusted internal networks or sidecars. See https://qdrant.tech/documentation/concepts/security/ "
     "for details."
   severity: CRITICAL
 }
-
-config: {}
 
 ###########
 # ACTIONS #
@@ -46,8 +44,8 @@ actions: {
       http_status: 200
       expect_all: {
         conditions: [
-          { body: {} contains: "qdrant - vector search engine" },
-          { body: {} contains: "version" }
+          { body: {} contains: "\"title\":\"qdrant - vector search engine\"" },
+          { body: {} contains: "\"version\":" }
         ]
       }
     }
@@ -63,8 +61,8 @@ actions: {
       http_status: 200
       expect_all: {
         conditions: [
-          { body: {} contains: '"status":"ok"' },
-          { body: {} contains: '"collections":' }
+          { body: {} contains: "\"status\":\"ok\"" },
+          { body: {} contains: "\"collections\":" }
         ]
       }
     }
