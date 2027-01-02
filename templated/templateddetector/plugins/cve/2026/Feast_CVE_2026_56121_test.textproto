@@ -1,0 +1,159 @@
+# proto-file: proto/templated_plugin_tests.proto
+# proto-message: TemplatedPluginTests
+
+config: {
+  tested_plugin: "Feast_gRPC_CVE_2026_56121"
+}
+
+#########
+# TESTS #
+#########
+
+tests: {
+  name: "whenVulnerableFeast062WithoutOrgField_returnsTrue"
+  expect_vulnerability: true
+  mock_grpc_server: {
+    service_name: "unknown"
+    mock_responses: [
+      {
+        full_method: "feast.registry.RegistryServer/ListProjects"
+        status_code: OK
+      }
+    ]
+    reflection_files: [
+      {
+        filename: "feast/core/OnDemandFeatureView.proto"
+        package: "feast.core"
+        messages: [
+          {
+            name: "OnDemandFeatureViewSpec"
+            fields: [
+              "name",
+              "project",
+              "features",
+              "sources",
+              "user_defined_function",
+              "description",
+              "tags",
+              "owner",
+              "version"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenVulnerableFeastWithPerServiceAuth_returnsTrue"
+  expect_vulnerability: true
+  mock_grpc_server: {
+    service_name: "grpc"
+    mock_responses: [
+      {
+        full_method: "feast.registry.RegistryServer/ListProjects"
+        status_code: UNAUTHENTICATED
+        status_description: "missing token"
+      }
+    ]
+    reflection_files: [
+      {
+        filename: "feast/core/OnDemandFeatureView.proto"
+        package: "feast.core"
+        messages: [
+          {
+            name: "OnDemandFeatureViewSpec"
+            fields: [
+              "name",
+              "project",
+              "user_defined_function",
+              "owner",
+              "version"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenPatchedFeast063WithOrgField_returnsFalse"
+  expect_vulnerability: false
+  mock_grpc_server: {
+    service_name: "unknown"
+    mock_responses: [
+      {
+        full_method: "feast.registry.RegistryServer/ListProjects"
+        status_code: OK
+      }
+    ]
+    reflection_files: [
+      {
+        filename: "feast/core/OnDemandFeatureView.proto"
+        package: "feast.core"
+        messages: [
+          {
+            name: "OnDemandFeatureViewSpec"
+            fields: [
+              "name",
+              "project",
+              "features",
+              "sources",
+              "user_defined_function",
+              "description",
+              "tags",
+              "owner",
+              "version",
+              "org"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenNonFeastGrpcServer_returnsFalse"
+  expect_vulnerability: false
+  mock_grpc_server: {
+    service_name: "unknown"
+    mock_responses: [
+      {
+        full_method: "other.example.Service/Ping"
+        status_code: OK
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenGlobalAuthInterceptorRejectsAllMethods_returnsFalse"
+  expect_vulnerability: false
+  mock_grpc_server: {
+    service_name: "grpc"
+    mock_responses: [
+      {
+        full_method: "TSUNAMI_MAGIC_ANY_METHOD"
+        status_code: UNAUTHENTICATED
+        status_description: "global auth"
+      }
+    ]
+  }
+}
+
+tests: {
+  name: "whenHttpServerOnly_returnsFalse"
+  expect_vulnerability: false
+  mock_http_server: {
+    mock_responses: [
+      {
+        uri: "TSUNAMI_MAGIC_ANY_URI"
+        status: 200
+        body_content: "OK"
+      }
+    ]
+  }
+}
